@@ -732,7 +732,7 @@ ${!pa.open?`<button class="pab" onclick="paOpen('${k}')">＋ 食事を追加</bu
   <div style="display:flex;gap:4px">${TIMINGS.map(t=>`<button style="flex:1;padding:5px 2px;border-radius:7px;border:1.5px solid ${(pa.timing||"朝")===t?"#FF9A3C":"#F0E8DC"};background:${(pa.timing||"朝")===t?"rgba(255,154,60,0.1)":"transparent"};color:${(pa.timing||"朝")===t?"#FF9A3C":"#888"};font-size:11px;font-weight:700;cursor:pointer" onclick="paSetT('${k}','${t}')">${t}</button>`).join("")}</div>
   <input class="inp" id="paN_${k}" value="${esc(pa.name||"")}" placeholder="食事名（必須）">
   <input class="inp" id="paNt_${k}" value="${esc(pa.note||"")}" placeholder="量・備考（任意）">
-  ${!pa.result?`<button style="padding:8px;border-radius:8px;border:none;background:${(pa.name||"").trim()&&!pa.loading?"#C77DFF":"#ddd"};color:#fff;font-size:13px;font-weight:700;cursor:pointer" ${(!(pa.name||"").trim()||pa.loading)?"disabled":""} onclick="paCalc('${k}')">${pa.loading?"計算中...":"カロリーを計算"}</button>`:""}
+  ${!pa.result?`<button style="padding:8px;border-radius:8px;border:none;background:#C77DFF;color:#fff;font-size:13px;font-weight:700;cursor:pointer" onclick="paCalc('${k}')">カロリーを計算</button>`:""}
   ${pa.result&&!pa.result.error?`<div class="rbox">
     <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span style="font-size:12px;color:#888">推定</span><span style="font-size:18px;font-weight:900;color:#FF9A3C">${pa.result.calories} kcal</span></div>
     <div style="display:flex;gap:6px">
@@ -1124,11 +1124,12 @@ S.advice=L.join("\n");renderContent();
 // pastAdd
 function paOpen(k){S.pastAdd[k]={open:true,name:"",note:"",timing:"朝",result:null,loading:false};renderContent();}
 function paClose(k){S.pastAdd[k]={open:false};renderContent();}
-function paSetT(k,t){syncInputs();S.pastAdd[k].timing=t;renderContent();}
+function paSync(k){const pa=S.pastAdd[k];if(!pa)return;const n=document.getElementById("paN_"+k);if(n)pa.name=n.value;const t=document.getElementById("paNt_"+k);if(t)pa.note=t.value;}
+function paSetT(k,t){paSync(k);S.pastAdd[k].timing=t;renderContent();}
 function paSetR(k,r){S.pastAdd[k].result=r;renderContent();}
 function paCalc(k){
-syncInputs();
-const pa=S.pastAdd[k];if(!pa.name.trim())return;
+paSync(k);
+const pa=S.pastAdd[k];if(!pa.name.trim()){pa.result={error:"食事名を入れてください"};renderContent();return;}
 const res=parseMeal(pa.name);
 if(!res.items.length){pa.result={error:"内蔵データに見つかりませんでした"};renderContent();return;}
 const sum=key=>Math.round(res.items.reduce((x,i)=>x+i[key],0)*10)/10;
@@ -1136,7 +1137,7 @@ pa.result={calories:Math.round(res.items.reduce((x,i)=>x+i.calories,0)),protein:
 renderContent();
 }
 function paConfirm(k){
-  syncInputs();
+  paSync(k);
   const pa=S.pastAdd[k];if(!pa.result||pa.result.error)return;
   mutDay(k,d=>({...d,meals:[...d.meals,{name:pa.name.trim(),calories:pa.result.calories,protein:pa.result.protein||0,fat:pa.result.fat||0,carb:pa.result.carb||0,timing:pa.timing,time:"過去記録",photo:null}]}));
   paClose(k);
