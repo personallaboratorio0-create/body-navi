@@ -292,7 +292,7 @@ function parseMeal(text){
   const rawParts=String(text||"").split(/[、,・\n\s]+/).map(x=>x.trim()).filter(Boolean);
   const parts=[];
   rawParts.forEach(tok=>{
-    if(parts.length&&/^(\d+(?:\.\d+)?\s*(個|枚|杯|本|切れ|パック|缶|袋|皿|人前|玉|食|貫|尾|合|切|房|kg|g|グラム)|[×xX]\d+(?:\.\d+)?|半分)$/.test(tok))parts[parts.length-1]+=" "+tok;
+    if(parts.length&&/^(\d+(?:\.\d+)?\s*(個|つ|枚|杯|本|切れ|パック|缶|袋|皿|人前|玉|食|貫|尾|合|切|房|kg|g|グラム)|[×xX]\d+(?:\.\d+)?|半分)$/.test(tok))parts[parts.length-1]+=" "+tok;
     else parts.push(tok);
   });
   const items=[],unknown=[];
@@ -303,7 +303,7 @@ function parseMeal(text){
     const gm=part.match(/(\d+(?:\.\d+)?)\s*(kg|g|グラム)/);
     if(gm){const grams=gm[2]==="kg"?+gm[1]*1000:+gm[1];mult=grams/(f.g||100);}
     else{
-      const nm=part.match(/(\d+(?:\.\d+)?)\s*(個|枚|杯|本|切れ|パック|缶|袋|皿|人前|玉|食|貫|尾|合|切|房)/);
+      const nm=part.match(/(\d+(?:\.\d+)?)\s*(個|つ|枚|杯|本|切れ|パック|缶|袋|皿|人前|玉|食|貫|尾|合|切|房)/);
       if(nm)mult=+nm[1];
       else{const xm=part.match(/[×xX](\d+(?:\.\d+)?)/);if(xm)mult=+xm[1];else if(/半分/.test(part))mult=0.5;}
     }
