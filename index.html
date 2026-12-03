@@ -176,6 +176,8 @@ const FOOD_DB=[
 {n:"春巻き",u:"1本",g:40,k:130,p:3,f:8,c:11,keys:[]},
 {n:"肉まん",u:"1個",g:100,k:240,p:7,f:8,c:34,keys:[]},
 {n:"納豆",u:"1パック",g:45,k:90,p:7.4,f:4.5,c:5.4,keys:["なっとう"]},
+{n:"明太納豆",u:"1パック",g:45,k:77,p:6,f:3.5,c:5.5,keys:["金のつぶ","めんたい納豆","明太子納豆"]},
+{n:"パンガシウス",u:"1枚",g:110,k:115,p:16,f:4,c:0,keys:["バサ","ばさ"]},
 {n:"豆腐（木綿）",u:"1/2丁",g:150,k:108,p:9.9,f:6.3,c:2.6,keys:["木綿豆腐","豆腐"]},
 {n:"豆腐（絹）",u:"1/2丁",g:150,k:84,p:7.4,f:4.5,c:3,keys:["絹豆腐","絹ごし"]},
 {n:"厚揚げ",u:"1枚",g:100,k:150,p:10.5,f:11,c:1,keys:[]},
@@ -448,6 +450,24 @@ function ringSVG(ki,tc){
   </svg>`;
 }
 
+function guideCard(ki,pi,tc,rem){
+  if(!tc) return "";
+  const tP=S.profile.weight?Math.round(+S.profile.weight*1.6):60;
+  const gapP=Math.round((tP-(+pi||0))*10)/10;
+  const foods=[["卵",76,6.2],["明太納豆",77,6],["納豆",90,7.4],["ご飯",234,3.8],["味噌汁",40,2]];
+  let head,sub;
+  if(rem<=0){head="今日は目標まで到達しています";sub="無理に追加しなくて大丈夫です。";}
+  else if(gapP<=0){head=`あと ${rem} kcal 食べられます`;sub="たんぱく質は目標達成。残りは好きなものでOKです。";}
+  else{
+    head=`あと ${rem} kcal ／ たんぱく質 あと ${gapP}g`;
+    const picks=[];let rk=rem,rp=gapP;
+    for(const f of foods){if(rp<=0||picks.length>=3)break;if(f[1]<=rk){picks.push(f);rk-=f[1];rp-=f[2];}}
+    if(picks.length){const tk=picks.reduce((s,f)=>s+f[1],0);const tp=picks.reduce((s,f)=>s+f[2],0);sub=`例：${picks.map(f=>f[0]).join(" ＋ ")}（約${tk}kcal・たんぱく質約${Math.round(tp)}g）`;}
+    else sub="たんぱく質の多いものを少し足すといいです。";
+  }
+  return `<div class="card" style="background:linear-gradient(135deg,#FFF7E6,#FFEFD5);border:2px solid #FF9A3C"><div class="lbl" style="color:#E67E22">🍽️ あと何を・どれだけ</div><div style="font-size:19px;font-weight:900;color:#2D2D2D;line-height:1.4">${head}</div><div style="font-size:13px;color:#555;margin-top:4px">${sub}</div></div>`;
+}
+
 function tabToday(td,ki,ko,pi,fi,ci,b,bmr,tdee,wl,tc,rem){
   const sl=td.sleep?.hours||"--";
   return `
@@ -464,6 +484,7 @@ ${S.healthMsg?`<div class="qmsg">📱 ${esc(S.healthMsg)}<button onclick="S.heal
     </div>
   </div>
 </div>
+${guideCard(ki,pi,tc,rem)}
 ${pfcCard(pi,fi,ci,tc)}
 <div class="card cy"><div class="lbl">今日の体重</div>
   <div style="display:flex;gap:8px">
@@ -527,23 +548,8 @@ function tabMeal(td,ki){
 <div class="card cl">
   <div style="font-size:13px;font-weight:800;margin-bottom:12px">🍽️ メニューを追加</div>
   ${S.quickMsg?`<div class="qmsg">✅ ${esc(S.quickMsg)}<button onclick="S.quickMsg='';renderContent()" style="float:right;border:none;background:none;cursor:pointer;color:#2E7D32;font-size:13px">✕</button></div>`:""}
-  <label class="hero">📷 写真でワンタップ記録<input type="file" accept="image/*" style="display:none" onchange="onPhotoQuick(this)"></label>
-  <div style="font-size:11px;color:#aaa;text-align:center;margin-bottom:12px">写真を選ぶだけで、判定して自動で記録します</div>
   ${dateSelector()}
   <div class="timr">${TIMINGS.map(t=>`<button class="timb${S.timing===t?" on":""}" onclick="setTiming('${t}')">${t}</button>`).join("")}</div>
-  ${S.imgData.length?`<div class="pgrid">
-    ${S.imgData.map((src,i)=>`<div class="pwrap"><img src="${src}"><button class="pdel" onclick="rmPhoto(${i})">✕</button></div>`).join("")}
-    <label class="padd">＋<input type="file" accept="image/*" multiple style="display:none" onchange="onPhoto(this)"></label>
-  </div>
-  ${S.imgBusy?`<div style="font-size:12px;color:#FF9A3C;text-align:center;margin-bottom:8px;font-weight:700">📷 食材をAI解析中...</div>`:""}
-  ${S.photoAnalysis&&!S.imgBusy?`<div style="background:#f0f8f0;border-radius:10px;padding:10px;margin-bottom:10px;font-size:12px">
-    ${S.photoAnalysis.lines.length?`<div style="color:#555;line-height:1.8;margin-bottom:6px">${S.photoAnalysis.lines.map(l=>esc(l)).join('<br>')}</div>`:""}
-    ${S.photoAnalysis.shortage?`<div style="background:#fff3cd;border-radius:8px;padding:6px 10px;color:#856404;font-size:12px;font-weight:600">💡 ${esc(S.photoAnalysis.shortage)}</div>`:""}
-  </div>`:""}`:
-  `<label style="display:block;margin-bottom:10px;padding:16px 0;border-radius:12px;border:2px dashed rgba(255,107,107,0.3);background:rgba(255,107,107,0.04);text-align:center;cursor:pointer;color:#888;font-size:13px">
-    📷 写真を添付<br><span style="font-size:11px;color:#aaa">（キー設定済みなら栄養バランスも判定・複数可）</span>
-    <input type="file" accept="image/*" multiple style="display:none" onchange="onPhoto(this)">
-  </label>`}
   <div style="margin-bottom:8px">
     <div style="font-size:10px;color:#888;margin-bottom:4px">メニュー名 <span style="color:#FF6B6B">*必須</span></div>
     <input class="inp" id="iMN" value="${esc(S.mealName)}" placeholder="例：納豆、ご飯、味噌汁">
@@ -551,6 +557,19 @@ function tabMeal(td,ki){
   <div style="margin-bottom:10px">
     <div style="font-size:10px;color:#888;margin-bottom:4px">量・備考（任意）</div>
     <input class="inp" id="iMo" value="${esc(S.mealNote)}" placeholder="例：1パック、茶碗1杯">
+  </div>
+  <div style="margin-bottom:10px">
+    <div style="font-size:10px;color:#888;margin-bottom:4px">よく食べるもの（タップで貼り付け欄に追加）</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      ${["コーヒー","みかん","卵","納豆","明太納豆","味噌汁","ご飯","牛乳","ヨーグルト","バナナ"].map(n=>`<button onclick="quickAdd('${n}')" style="padding:7px 11px;border-radius:999px;border:1.5px solid #6BCB77;background:#F0F8F0;color:#2E7D32;font-size:12px;font-weight:700;cursor:pointer">${n}</button>`).join("")}
+    </div>
+  </div>
+  <div style="margin-bottom:10px">
+    <div style="font-size:10px;color:#888;margin-bottom:4px">よく食べるメニュー（ワンタップで計算）</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button onclick="quickPreset('ゆで卵 1個\n大根 2切れ\nちくわ 2本\nさつま揚げ 1枚\n巾着 1個')" style="padding:8px 12px;border-radius:10px;border:1.5px solid #FF9A3C;background:#FFF7E6;color:#E67E22;font-size:13px;font-weight:700;cursor:pointer">🍢 おでん一人前</button>
+      <button onclick="quickPreset('ソイミートキーマカレー 1皿\n味噌汁 1杯')" style="padding:8px 12px;border-radius:10px;border:1.5px solid #FF9A3C;background:#FFF7E6;color:#E67E22;font-size:13px;font-weight:700;cursor:pointer">🍛 食堂カレーセット</button>
+    </div>
   </div>
   <div style="margin-bottom:10px">
     <div style="font-size:10px;color:#888;margin-bottom:4px">まとめて貼り付け（コピペ用・1品ずつ改行か「、」区切り）</div>
@@ -755,22 +774,13 @@ return `<div class="card cp"><div style="font-size:13px;font-weight:800;margin-b
   </div>
   <div style="font-size:11px;color:#aaa;margin-top:6px">目標カロリーやPFCの目標は、この内容から計算されます</div>
 </div>
-<div class="card cb"><div style="font-size:13px;font-weight:800;margin-bottom:8px">📷 写真判定（任意）</div>
-<div style="font-size:12px;color:#888;margin-bottom:8px;line-height:1.7">APIキーを入れると、食事の写真から食品と栄養バランスを判定できます。通信するのは写真判定のときだけで、1枚1円前後です。キーはこの端末の中にだけ保存されます。</div>
-<div style="display:flex;gap:6px">
-<input class="inp" id="iAK" type="${S.showKey?"text":"password"}" value="${esc(S.apiKey)}" placeholder="APIキーを貼り付け" style="flex:1">
-<button class="ab" onclick="S.showKey=!S.showKey;syncInputs();renderContent()">${S.showKey?"隠す":"表示"}</button>
-</div>
-<button class="btn fw" style="background:#4D96FF;margin-top:8px" onclick="saveKey()">保存する</button>
-${S.apiKey?`<div style="font-size:11px;color:#6BCB77;margin-top:6px">✓ 設定済み（写真判定が使えます）</div>`:`<div style="font-size:11px;color:#aaa;margin-top:6px">未設定でも、写真の添付と食品名からの計算は使えます</div>`}
-</div>
 <div class="card cp"><div style="font-size:13px;font-weight:800;margin-bottom:8px">💾 データのバックアップ</div>
 <div style="font-size:12px;color:#888;margin-bottom:12px;line-height:1.7">記録はこのブラウザの中にだけ保存されています。機種変更やキャッシュ削除で消える前に、書き出して保管してください。取り込みで復元できます。</div>
 <button class="btn fw" style="background:#6BCB77;margin-bottom:8px" onclick="exportData()">⬇️ データを書き出す（JSON）</button>
 <label class="btn fw" style="background:#4D96FF;display:block;text-align:center;cursor:pointer;box-sizing:border-box">⬆️ データを取り込む<input type="file" accept=".json,application/json" style="display:none" onchange="importData(this)"></label>
 </div>
 <div class="card cy"><div style="font-size:13px;font-weight:800;margin-bottom:8px">このアプリについて</div>
-<div style="font-size:12px;color:#888;line-height:1.8">BODY Naviのカロリー計算は内蔵の食品データベース（日本食品標準成分表をもとにした推定値）で行い、記録データは外部に送信しません。写真判定を使う場合のみ、任意で設定したAPIキーで写真を送信します。</div></div>`;
+<div style="font-size:12px;color:#888;line-height:1.8">BODY Naviのカロリー計算は内蔵の食品データベース（日本食品標準成分表をもとにした推定値）で行い、記録データは外部に送信しません。</div></div>`;
 }
 
 function saveKey(){
@@ -1046,6 +1056,10 @@ function mealComment(cr){
   return msgs.slice(0,2).join("。")+"。";
 }
 
+function quickPreset(t){const ta=document.getElementById("iPaste");if(ta)ta.value=t;calcPaste();}
+
+function quickAdd(n){const ta=document.getElementById("iPaste");if(!ta)return;ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+n+" ";ta.focus();}
+
 function calcPaste(){
 const ta=document.getElementById("iPaste");if(!ta||!ta.value.trim()){alert("貼り付け欄に入力してください");return;}
 S.mealName=ta.value.split(/\n+/).map(x=>x.trim()).filter(Boolean).join("、");
@@ -1061,8 +1075,7 @@ let src=S.mealName;
 let res=parseMeal(src);
 if(!res.items.length&&S.mealNote){res=parseMeal(S.mealNote);src=S.mealNote;}
 if(!res.items.length){
-if(S.apiKey){aiEstimateMeal(src);return;}
-S.calcResult={error:"内蔵データに見つかりませんでした。食品名を分けて書くか（例：ご飯、納豆、味噌汁）、追加後に「編集」で数値を直接入れてください。設定でAPIキーを入れると、メニュー名のままでもAIが推定できるようになります。"};
+S.calcResult={error:"内蔵データに見つかりませんでした。食品名を分けて書くか（例：ご飯、納豆、味噌汁）、追加後に「編集」で数値を直接入れてください。"};
 renderContent();return;
 }
 const sum=k=>Math.round(res.items.reduce((x,i)=>x+i[k],0)*10)/10;
