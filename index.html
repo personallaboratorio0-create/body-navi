@@ -559,10 +559,11 @@ function tabMeal(td,ki){
     <input class="inp" id="iMo" value="${esc(S.mealNote)}" placeholder="例：1パック、茶碗1杯">
   </div>
   <div style="margin-bottom:10px">
-    <div style="font-size:10px;color:#888;margin-bottom:4px">よく食べるもの（タップで貼り付け欄に追加）</div>
+    <div style="font-size:10px;color:#888;margin-bottom:4px">よく食べるもの（タップで即登録・時間帯は上の選択が適用されます）</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      ${["コーヒー","みかん","卵","納豆","明太納豆","味噌汁","ご飯","牛乳","ヨーグルト","バナナ"].map(n=>`<button onclick="quickAdd('${n}')" style="padding:7px 11px;border-radius:999px;border:1.5px solid #6BCB77;background:#F0F8F0;color:#2E7D32;font-size:12px;font-weight:700;cursor:pointer">${n}</button>`).join("")}
+      ${["コーヒー","みかん","卵","納豆","明太納豆","味噌汁","ご飯","牛乳","ヨーグルト","バナナ"].map(n=>`<button onclick="quickReg('${n}')" style="padding:7px 11px;border-radius:999px;border:1.5px solid #6BCB77;background:#F0F8F0;color:#2E7D32;font-size:12px;font-weight:700;cursor:pointer">${n}</button>`).join("")}
     </div>
+    ${S.quickMsg?`<div style="margin-top:6px;font-size:12px;color:#2E7D32;font-weight:700">✅ ${S.quickMsg}</div>`:""}
   </div>
   <div style="margin-bottom:10px">
     <div style="font-size:10px;color:#888;margin-bottom:4px">よく食べるメニュー（ワンタップで計算）</div>
@@ -1058,7 +1059,16 @@ function mealComment(cr){
 
 function quickPreset(t){const ta=document.getElementById("iPaste");if(ta)ta.value=t;calcPaste();}
 
-function quickAdd(n){const ta=document.getElementById("iPaste");if(!ta)return;ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+n+" ";ta.focus();}
+function quickReg(n){
+  const res=parseMeal(n);
+  if(!res.items.length)return;
+  const sum=k=>Math.round(res.items.reduce((x,i)=>x+i[k],0)*10)/10;
+  const meal={name:n,calories:Math.round(res.items.reduce((x,i)=>x+i.calories,0)),protein:sum("protein"),fat:sum("fat"),carb:sum("carb"),detail:res.items.map(i=>`${i.name}(${i.unit}):${i.calories}kcal`).join(" / "),timing:S.timing,time:new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"}),photo:null};
+  const tdk=S.selectedDate||dk;
+  mutDay(tdk,d=>({...d,meals:[...d.meals,meal]}));
+  S.quickMsg=`${n} を登録しました（${meal.calories} kcal）`;
+  render();
+}
 
 function calcPaste(){
 const ta=document.getElementById("iPaste");if(!ta||!ta.value.trim()){alert("貼り付け欄に入力してください");return;}
