@@ -178,6 +178,7 @@ const FOOD_DB=[
 {n:"納豆",u:"1パック",g:45,k:90,p:7.4,f:4.5,c:5.4,keys:["なっとう"]},
 {n:"明太納豆",u:"1パック",g:45,k:77,p:6,f:3.5,c:5.5,keys:["金のつぶ","めんたい納豆","明太子納豆"]},
 {n:"パンガシウス",u:"1枚",g:110,k:115,p:16,f:4,c:0,keys:["バサ","ばさ"]},
+{n:"白菜",u:"1皿",g:100,k:15,p:1,f:0.1,c:3.2,keys:[]},
 {n:"豆腐（木綿）",u:"1/2丁",g:150,k:108,p:9.9,f:6.3,c:2.6,keys:["木綿豆腐","豆腐"]},
 {n:"豆腐（絹）",u:"1/2丁",g:150,k:84,p:7.4,f:4.5,c:3,keys:["絹豆腐","絹ごし"]},
 {n:"厚揚げ",u:"1枚",g:100,k:150,p:10.5,f:11,c:1,keys:[]},
@@ -573,7 +574,7 @@ function tabMeal(td,ki){
     </div>
   </div>
   <div style="margin-bottom:10px">
-    <div style="font-size:10px;color:#888;margin-bottom:4px">まとめて貼り付け（コピペ用・1品ずつ改行か「、」区切り）</div>
+    <div style="font-size:10px;color:#888;margin-bottom:4px">まとめて貼り付け（1品ずつ改行か「、」区切り）。メニュー行の次に「246 kcal P6.3 F2.0 C50.6」のような内訳行を入れると、その数値で記録されます</div>
     <textarea class="inp" id="iPaste" rows="3" placeholder="例：サンマフライ&#10;牡蠣フライ 2個&#10;ご飯&#10;味噌汁"></textarea>
     <button onclick="calcPaste()" style="margin-top:6px;width:100%;padding:9px;border-radius:10px;border:1.5px solid #FF6B6B;background:#fff;color:#FF6B6B;font-size:13px;font-weight:700;cursor:pointer">📋 貼り付けから計算</button>
   </div>
@@ -1082,7 +1083,34 @@ const mn=document.getElementById("iMN");if(mn)S.mealName=mn.value;
 const mo=document.getElementById("iMo");if(mo)S.mealNote=mo.value;
 if(!S.mealName.trim()){alert("メニュー名を入力してください");return;}
 let src=S.mealName;
-let res=parseMeal(src);
+// 内訳行（kcalを含む行）がある場合、メニュー行ごとに解析し直後の内訳行の数値を優先する
+let res;
+if(/\d+(?:\.\d+)?\s*kcal/i.test(src)){
+  const lines=src.split(/\n|、/).map(x=>x.trim()).filter(Boolean);
+  const items=[],unknown=[],nameLines=[];
+  for(let i=0;i<lines.length;i++){
+    const t=lines[i];
+    if(/\d+(?:\.\d+)?\s*kcal/i.test(t))continue;
+    nameLines.push(t);
+    const r=parseMeal(t);
+    r.unknown.forEach(u=>unknown.push(u));
+    const nx=lines[i+1];
+    const km=nx?nx.match(/(\d+(?:\.\d+)?)\s*kcal/i):null;
+    r.items.forEach((it,j)=>{
+      if(km&&j===0){
+        const gv=re=>{const m=nx.match(re);return m?+m[1]:null;};
+        it.calories=+km[1];
+        const pv=gv(/P\s*(\d+(?:\.\d+)?)/i),fv=gv(/F\s*(\d+(?:\.\d+)?)/i),cv=gv(/C\s*(\d+(?:\.\d+)?)/i);
+        if(pv!=null)it.protein=pv;if(fv!=null)it.fat=fv;if(cv!=null)it.carb=cv;
+      }
+      items.push(it);
+    });
+  }
+  res={items,unknown};
+  if(res.items.length){S.mealName=nameLines.join("、");const mn2=document.getElementById("iMN");if(mn2)mn2.value=S.mealName;}
+} else {
+  res=parseMeal(src);
+}
 if(!res.items.length&&S.mealNote){res=parseMeal(S.mealNote);src=S.mealNote;}
 if(!res.items.length){
 S.calcResult={error:"内蔵データに見つかりませんでした。食品名を分けて書くか（例：ご飯、納豆、味噌汁）、追加後に「編集」で数値を直接入れてください。"};
