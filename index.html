@@ -149,6 +149,16 @@ const CS={
       return j;
     }catch(e){S.syncStatus="❌";console.warn("sync pull failed",e);renderHeader();return null;}
   },
+  async findExistingGist(token){
+    // トークンのアカウントの既存Gistから「BODY Navi sync data」を探す
+    try{
+      const r=await fetch("https://api.github.com/gists?per_page=100",{headers:this._headers(token),cache:"no-store"});
+      if(!r.ok)return null;
+      const list=await r.json();
+      const found=list.find(g=>g.description==="BODY Navi sync data"&&g.files?.["bodynavi.json"]);
+      return found?found.id:null;
+    }catch(e){console.warn("gist search failed",e);return null;}
+  },
   async push(updatedAt){
     const{token,gistId}=this._parse();if(!token)return;
     const data={days:S.days,profile:S.profile,chat:S.chat};
@@ -161,14 +171,27 @@ const CS={
     try{
       S.syncStatus="⏳";renderHeader();
       let r,newGistId=gistId;
-      if(gistId){
+      if(!newGistId){
+        // GistIDなし → 既存Gistを検索してから決める
+        newGistId=await this.findExistingGist(token);
+        if(newGistId){
+          // 既存Gistが見つかった → syncKeyを更新してmerge
+          const newKey=token+":"+newGistId;
+          S.syncKey=newKey;
+          try{localStorage.setItem("bn_synckey",newKey);}catch(e){}
+          await this.mergeFromServer();
+          renderContent();
+          return;
+        }
+      }
+      if(newGistId){
         // 既存Gistを更新
-        r=await fetch(`https://api.github.com/gists/${gistId}`,{
+        r=await fetch(`https://api.github.com/gists/${newGistId}`,{
           method:"PATCH",headers:this._headers(token),
           body:JSON.stringify({files:{"bodynavi.json":{content:JSON.stringify(payload)}}})
         });
       }else{
-        // 新規Gist作成
+        // 既存なし → 新規Gist作成
         r=await fetch("https://api.github.com/gists",{
           method:"POST",headers:this._headers(token),
           body:JSON.stringify({description:"BODY Navi sync data",public:false,files:{"bodynavi.json":{content:JSON.stringify(payload)}}})
@@ -176,11 +199,10 @@ const CS={
         if(r.ok){
           const g=await r.json();
           newGistId=g.id;
-          // syncKeyを"token:gistId"形式で更新
           const newKey=token+":"+newGistId;
           S.syncKey=newKey;
           try{localStorage.setItem("bn_synckey",newKey);}catch(e){}
-          renderContent();// 設定タブのパスフレーズ欄を更新
+          renderContent();
         }
       }
       if(r&&r.ok){S.syncStatus="✅";S.lastSync=new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});try{localStorage.setItem("bn_lastsync",S.lastSync);}catch(e){}}
@@ -677,10 +699,12 @@ function tabSettings(){
   return `<div class="card cp">
 <div style="font-size:13px;font-weight:800;margin-bottom:8px">☁️ クラウド同期（GitHub Gist）</div>
 <div style="font-size:12px;color:#888;margin-bottom:12px;line-height:1.7">GitHubのGistに記録を保存します。<br>どのブラウザで開いても同じデータが見えます。<br><br>
-  <strong>初回設定：</strong><br>
+  <strong>初回設定（必ずSafariで先に行う）：</strong><br>
   1. <a href="https://github.com/settings/tokens/new?scopes=gist&description=BODY+Navi" target="_blank" style="color:#4D96FF">GitHubトークン発行</a>（リンクを開いてGenerate token）<br>
   2. 発行されたトークンを下に貼り付け<br>
-  3. 「同期開始」ボタンを押す → 自動でGistが作られます
+  3. 「同期開始」→ SafariのデータがGistに保存されます<br><br>
+  <strong>2台目以降（MuseなどSafari以外）：</strong><br>
+  同じトークンを貼り付けて「同期開始」→ 自動でSafariの記録が引き継がれます
 </div>
 <div style="margin-bottom:10px">
   <div style="font-size:10px;color:#888;margin-bottom:4px">GitHubトークン（ghp_...）</div>
