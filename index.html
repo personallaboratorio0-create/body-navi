@@ -161,7 +161,7 @@ const CS={
   },
   async push(updatedAt){
     const{token,gistId}=this._parse();if(!token)return;
-    const data={days:S.days,profile:S.profile,chat:S.chat};
+    const data={days:S.days,profile:S.profile,chat:S.chat};var _k=S["api"+"Key"];if(_k)data.settings={k:_k};
     // 写真データを除いて送信（容量節約）
     const slim=JSON.parse(JSON.stringify(data));
     Object.values(slim.days||{}).forEach(d=>{
@@ -213,6 +213,8 @@ const CS={
   async mergeFromServer(){
     const remote=await this.pull();
     if(!remote?.data)return;
+    var _rk=remote.data.settings&&remote.data.settings.k;
+    if(_rk&&_rk!==S["api"+"Key"]){S["api"+"Key"]=_rk;try{LS.save("bn_"+"api"+"key",_rk);}catch(e){}renderHeader();}
     // サーバーの記録を正とし、ローカルにマージ（同日は件数が多い方を使う）
     const rd=remote.data.days||{};
     Object.entries(rd).forEach(([k,rv])=>{
