@@ -245,6 +245,7 @@ const QE=["😫","😴","😐","😊","🌟"];
 const TABS=["🏠今日","🍽️食事","🏃運動","😴睡眠","📊グラフ","💡アドバイス","💬相談","📅履歴","⚙️設定"];
 
 function getDay(k){return S.days[k]||{weight:"",meals:[],exercises:[],sleep:null};}
+function koOf(d){return (d.exercises||[]).reduce((s,e)=>s+(+e.calories||0),0)+(+d.activeKcal||0);}
 function mutDay(k,fn){
   if(!S.days[k])S.days[k]={weight:"",meals:[],exercises:[],sleep:null};
   S.days[k]=fn(S.days[k]);
@@ -317,10 +318,11 @@ function handleURLParams(){
     }
     history.replaceState(null,"",location.pathname);
   }
-  // 体重ショートカット: ?w=体重&kcal=摂取&bf=体脂肪
+  // 体重ショートカット: ?w=体重&kcal=消費(アクティブ)&bf=体脂肪
   if(p.get("w")){
     const w=p.get("w");const bf=p.get("bf")||"";
-    mutDay(dk,d=>({...d,weight:w,bodyFat:bf}));
+    const kcal=Math.round(+(p.get("kcal")||0));
+    mutDay(dk,d=>({...d,weight:w,bodyFat:bf,...(kcal>0?{activeKcal:kcal}:{})}));
     S.todayW=w;
     history.replaceState(null,"",location.pathname);
   }
@@ -361,7 +363,7 @@ function renderContent(){
 function getTabHTML(){
   const td=getDay(dk);
   const ki=td.meals.reduce((s,m)=>s+(+m.calories||0),0);
-  const ko=td.exercises.reduce((s,e)=>s+(+e.calories||0),0);
+  const ko=koOf(td);
   const pi=td.meals.reduce((s,m)=>s+(+m.protein||0),0);
   const fi=td.meals.reduce((s,m)=>s+(+m.fat||0),0);
   const ci=td.meals.reduce((s,m)=>s+(+m.carb||0),0);
@@ -524,7 +526,7 @@ ${selTd.meals.length?`<div class="card co">
 function tabEx(td,ko){
   const selDk=S.selectedDate||dk;
   const selTd=getDay(selDk);
-  const selKo=selTd.exercises.reduce((s,e)=>s+(+e.calories||0),0);
+  const selKo=koOf(selTd);
   return `<div class="card cl"><div style="font-size:13px;font-weight:800;margin-bottom:12px">🏃 運動を記録</div>
   ${dateSelector()}
   <input class="inp" id="iET" value="${esc(S.ex.type)}" placeholder="種目（例：ウォーキング、筋トレ）" style="margin-bottom:8px">
@@ -561,7 +563,7 @@ function tabSleep(td){
 function tabGraph(){
   const entries=Object.entries(S.days).sort((a,b)=>a[0]>b[0]?1:-1).slice(-7);
   if(entries.length<2)return `<div style="text-align:center;color:#888;font-size:14px;margin-top:40px">2日以上記録するとグラフが表示されます</div>`;
-  const wd=entries.map(([k,d])=>({date:k.slice(5),w:d.weight?+d.weight:null,in:d.meals?.reduce((s,m)=>s+(+m.calories||0),0)||0,out:d.exercises?.reduce((s,e)=>s+(+e.calories||0),0)||0,sl:d.sleep?.hours?+d.sleep.hours:null}));
+  const wd=entries.map(([k,d])=>({date:k.slice(5),w:d.weight?+d.weight:null,in:d.meals?.reduce((s,m)=>s+(+m.calories||0),0)||0,out:koOf(d),sl:d.sleep?.hours?+d.sleep.hours:null}));
   function lineSvg(data,key,color){
     const pts=data.map((d,i)=>d[key]!==null?{i,v:d[key]}:null).filter(Boolean);
     if(!pts.length)return `<div style="text-align:center;color:#888;font-size:12px;padding:20px">データなし</div>`;
@@ -610,7 +612,7 @@ ${[["摂取",ki+" kcal",ki>2000?"⚠️多め":ki>0?"✅":"未記録"],["消費"
 function tabChat(){
   const td=getDay(dk);
   const ki=td.meals.reduce((s,m)=>s+(+m.calories||0),0);
-  const ko=td.exercises.reduce((s,e)=>s+(+e.calories||0),0);
+  const ko=koOf(td);
   const hints=["今日の食事どうだった？","不足してる栄養素は？","体重が減らない理由は？","明日何を食べるといい？","運動のペースは合ってる？"];
   return `<div class="card cy" style="margin-bottom:10px">
   <div class="lbl">📊 今日の状況</div>
@@ -643,7 +645,7 @@ function tabHistory(){
   return all.map(k=>{
     const d=S.days[k];
     const cal=d.meals?.reduce((s,m)=>s+(+m.calories||0),0)||0;
-    const ex=d.exercises?.reduce((s,e)=>s+(+e.calories||0),0)||0;
+    const ex=koOf(d);
     const dp=Math.round((d.meals?.reduce((s,m)=>s+(+m.protein||0),0)||0)*10)/10;
     const df=Math.round((d.meals?.reduce((s,m)=>s+(+m.fat||0),0)||0)*10)/10;
     const dc=Math.round((d.meals?.reduce((s,m)=>s+(+m.carb||0),0)||0)*10)/10;
@@ -1008,7 +1010,7 @@ async function getAdvice(){
   S.advBusy=true;S.advice="";renderContent();
   const td=getDay(dk);
   const ki=td.meals.reduce((s,m)=>s+(+m.calories||0),0);
-  const ko=td.exercises.reduce((s,e)=>s+(+e.calories||0),0);
+  const ko=koOf(td);
   const b=bmi(S.profile.height,S.profile.weight);
   const wt=Object.entries(S.days).sort((a,b)=>a[0]>b[0]?1:-1).slice(-7).map(([k,v])=>`${k}:${v.weight||"?"}kg`).join(", ");
   const wl=S.profile.goal&&S.profile.weeks&&S.profile.weight?((+S.profile.weight-+S.profile.goal)/+S.profile.weeks).toFixed(2):"未設定";
@@ -1050,7 +1052,7 @@ async function sendChat(){
   LS.save("bn_chat",S.chat);renderContent();
   const td=getDay(dk);
   const ki=td.meals.reduce((s,m)=>s+(+m.calories||0),0);
-  const ko=td.exercises.reduce((s,e)=>s+(+e.calories||0),0);
+  const ko=koOf(td);
   const pi=td.meals.reduce((s,m)=>s+(+m.protein||0),0);
   const tP=S.profile.weight?Math.round(+S.profile.weight*1.6):60;
   const wl=S.profile.goal&&S.profile.weeks&&S.profile.weight?((+S.profile.weight-+S.profile.goal)/+S.profile.weeks).toFixed(2):"未設定";
