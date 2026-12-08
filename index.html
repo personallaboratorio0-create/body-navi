@@ -320,6 +320,7 @@ function handleURLParams(){
       mutDay(dk,d=>({...d,meals:[...d.meals,{name,calories:cal,protein:prot,fat,carb,timing,time:new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"}),photo:null}]}));
     }
     history.replaceState(null,"",location.pathname);
+    renderContent();
   }
   // 体重ショートカット: ?w=体重&kcal=消費(アクティブ)&bf=体脂肪
   if(p.get("w")){
@@ -328,13 +329,17 @@ function handleURLParams(){
     mutDay(dk,d=>({...d,weight:w,bodyFat:bf,...(kcal>0?{activeKcal:kcal,activeKcalAt:Date.now()}:{})}));
     S.todayW=w;
     history.replaceState(null,"",location.pathname);
+    renderContent();
   }
 }
 
 function render(){renderHeader();renderTabs();renderContent();}
+function refreshFromStorage(){const d=LS.load("bn_days");if(d){S.days=d;if(d[dk]?.weight)S.todayW=d[dk].weight;}renderContent();renderHeader();}
+window.addEventListener("pageshow",refreshFromStorage);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFromStorage();});
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v31";
+  document.getElementById("hDate").textContent=dk+" ・v32";
   const b=bmi(S.profile.height,S.profile.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
