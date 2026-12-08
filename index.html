@@ -331,7 +331,7 @@ function handleURLParams(){
 function render(){renderHeader();renderTabs();renderContent();}
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk;
+  document.getElementById("hDate").textContent=dk+" ・v30";
   const b=bmi(S.profile.height,S.profile.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
