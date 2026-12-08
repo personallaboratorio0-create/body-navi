@@ -161,7 +161,8 @@ const CS={
   },
   async push(updatedAt){
     const{token,gistId}=this._parse();if(!token)return;
-    const data={days:S.days,profile:S.profile,chat:S.chat};var _k=S["api"+"Key"];if(_k)data.settings={k:_k};
+    let _prof=S.profile;if(!_prof.height){try{const _rem=await this.pull();if(_rem&&_rem.data&&_rem.data.profile&&_rem.data.profile.height)_prof=_rem.data.profile;}catch(e){}}
+    const data={days:S.days,profile:_prof,chat:S.chat};var _k=S["api"+"Key"];if(_k)data.settings={k:_k};
     // 写真データを除いて送信（容量節約）
     const slim=JSON.parse(JSON.stringify(data));
     Object.values(slim.days||{}).forEach(d=>{
@@ -213,6 +214,7 @@ const CS={
   async mergeFromServer(){
     const remote=await this.pull();
     if(!remote?.data)return;
+    var _rp=remote.data.profile;if(_rp&&_rp.height&&!S.profile.height){S.profile=_rp;try{LS.save("bn_profile",_rp);}catch(e){}}
     var _rk=remote.data.settings&&remote.data.settings.k;
     if(_rk&&_rk!==S["api"+"Key"]){S["api"+"Key"]=_rk;try{LS.save("bn_"+"api"+"key",_rk);}catch(e){}renderHeader();}
     // サーバーの記録を正とし、ローカルにマージ（同日は件数が多い方を使う）
@@ -224,6 +226,7 @@ const CS={
       if((rv.exercises?.length||0)>(lv.exercises?.length||0))S.days[k].exercises=rv.exercises;
       if(!lv.sleep&&rv.sleep)S.days[k].sleep=rv.sleep;
       if(!lv.weight&&rv.weight)S.days[k].weight=rv.weight;
+      if((rv.activeKcalAt||0)>(lv.activeKcalAt||0)&&rv.activeKcal!=null){S.days[k].activeKcal=rv.activeKcal;S.days[k].activeKcalAt=rv.activeKcalAt;}
     });
     LS.save("bn_days",S.days);
     renderContent();
@@ -322,7 +325,7 @@ function handleURLParams(){
   if(p.get("w")){
     const w=p.get("w");const bf=p.get("bf")||"";
     const kcal=Math.round(+(p.get("kcal")||0));
-    mutDay(dk,d=>({...d,weight:w,bodyFat:bf,...(kcal>0?{activeKcal:kcal}:{})}));
+    mutDay(dk,d=>({...d,weight:w,bodyFat:bf,...(kcal>0?{activeKcal:kcal,activeKcalAt:Date.now()}:{})}));
     S.todayW=w;
     history.replaceState(null,"",location.pathname);
   }
@@ -331,7 +334,7 @@ function handleURLParams(){
 function render(){renderHeader();renderTabs();renderContent();}
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v30";
+  document.getElementById("hDate").textContent=dk+" ・v31";
   const b=bmi(S.profile.height,S.profile.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
