@@ -211,6 +211,30 @@ const CS={
     }catch(e){S.syncStatus="❌";console.warn("sync push failed",e);}
     renderHeader();
   },
+  async importFromGist(){
+    // ショートカットが書き込んだ import.json を読んで今日のデータに反映
+    const{token,gistId}=this._parse();if(!token||!gistId)return;
+    try{
+      const r=await fetch(`https://api.github.com/gists/${gistId}`,{headers:this._headers(token),cache:"no-store"});
+      if(!r.ok)return;
+      const g=await r.json();
+      const content=g.files?.["import.json"]?.content;
+      if(!content)return;
+      const imp=JSON.parse(content);
+      // 今日の日付かつ新しいタイムスタンプのみ取り込む
+      if(imp.date!==dk)return;
+      const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};
+      const curAt=cur.activeKcalAt||0;
+      if((imp.at||0)<=curAt)return;// 古いデータは無視
+      if(imp.w)cur.weight=imp.w;
+      if(imp.bf!=null)cur.bodyFat=imp.bf;
+      if(imp.kcal!=null&&+imp.kcal>0){cur.activeKcal=Math.round(+imp.kcal);cur.activeKcalAt=imp.at||Date.now();}
+      S.days[dk]=cur;
+      if(cur.weight)S.todayW=cur.weight;
+      LS.save("bn_days",S.days);
+      scheduleSync();// Gist本体にも反映
+    }catch(e){console.warn("import.json read failed",e);}
+  },
   async mergeFromServer(){
     const remote=await this.pull();
     if(!remote?.data)return;
@@ -229,6 +253,8 @@ const CS={
       if((rv.activeKcalAt||0)>(lv.activeKcalAt||0)&&rv.activeKcal!=null){S.days[k].activeKcal=rv.activeKcal;S.days[k].activeKcalAt=rv.activeKcalAt;}
     });
     LS.save("bn_days",S.days);
+    // import.jsonも確認
+    await this.importFromGist();
     renderContent();
   }
 };
@@ -334,12 +360,17 @@ function handleURLParams(){
 }
 
 function render(){renderHeader();renderTabs();renderContent();}
-function refreshFromStorage(){const d=LS.load("bn_days");if(d){S.days=d;if(d[dk]?.weight)S.todayW=d[dk].weight;}renderContent();renderHeader();}
+function refreshFromStorage(){
+  const d=LS.load("bn_days");if(d){S.days=d;if(d[dk]?.weight)S.todayW=d[dk].weight;}
+  renderContent();renderHeader();
+  // 復帰時にショートカットからの import.json を確認
+  if(S.syncKey||LS.load("bn_synckey"))CS.importFromGist().then(()=>{renderContent();renderHeader();}).catch(()=>{});
+}
 window.addEventListener("pageshow",refreshFromStorage);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFromStorage();});
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v32";
+  document.getElementById("hDate").textContent=dk+" ・v33";
   const b=bmi(S.profile.height,S.profile.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
