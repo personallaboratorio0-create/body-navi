@@ -89,7 +89,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <script>
 const S={
   tab:0,
-  apiKey:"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",
+  apiKey:"",
   days:{},chat:[],advice:"",
   timing:"朝",imgData:[],imgBusy:false,calcResult:null,busy:false,advBusy:false,photoAnalysis:null,syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:"",weeks:"",activity:"1.375"},
@@ -159,10 +159,21 @@ const CS={
       return found?found.id:null;
     }catch(e){console.warn("gist search failed",e);return null;}
   },
-  async push(updatedAt){
+  push(updatedAt){
+    // 同時に複数のpushが走らないよう直列化
+    this._q=(this._q||Promise.resolve()).then(()=>this._push(updatedAt)).catch(e=>console.warn(e));
+    return this._q;
+  },
+  async _push(updatedAt){
     const{token,gistId}=this._parse();if(!token)return;
+    // 書き込む前に必ず最新を読み込んで合わせる（古いコピーによる上書き防止）
+    if(gistId){
+      const remote=await this.pull();
+      if(!remote){S.syncStatus="❌";renderHeader();return;}// 読めない時は上書きしない
+      if(remote.data?.days){mergeDays(remote.data.days);LS.save("bn_days",S.days);}
+    }
     let _prof=S.profile;if(!_prof.height){try{const _rem=await this.pull();if(_rem&&_rem.data&&_rem.data.profile&&_rem.data.profile.height)_prof=_rem.data.profile;}catch(e){}}
-    const data={days:S.days,profile:_prof,chat:S.chat};var _k=S["api"+"Key"];if(_k)data.settings={k:_k};
+    const data={days:S.days,profile:_prof,chat:S.chat};// APIキーはGistに保存しない（v35）
     // 写真データを除いて送信（容量節約）
     const slim=JSON.parse(JSON.stringify(data));
     Object.values(slim.days||{}).forEach(d=>{
@@ -220,7 +231,8 @@ const CS={
       const g=await r.json();
       const content=g.files?.["import.json"]?.content;
       if(!content)return;
-      const imp=JSON.parse(content);
+      // kcalが「1,204.39」のようにカンマ入りで書かれてもJSONとして読めるようにする
+      const imp=JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));
       // 今日の日付かつ新しいタイムスタンプのみ取り込む
       if(imp.date!==dk)return;
       const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};
@@ -228,7 +240,8 @@ const CS={
       if((imp.at||0)<=curAt)return;// 古いデータは無視
       if(imp.w)cur.weight=imp.w;
       if(imp.bf!=null)cur.bodyFat=imp.bf;
-      if(imp.kcal!=null&&+imp.kcal>0){cur.activeKcal=Math.round(+imp.kcal);cur.activeKcalAt=imp.at||Date.now();}
+      if(imp.kcal!=null&&num(imp.kcal)>0){cur.activeKcal=Math.round(num(imp.kcal));cur.activeKcalAt=imp.at||Date.now();}
+      cur.updatedAt=Date.now();
       S.days[dk]=cur;
       if(cur.weight)S.todayW=cur.weight;
       LS.save("bn_days",S.days);
@@ -239,25 +252,36 @@ const CS={
     const remote=await this.pull();
     if(!remote?.data)return;
     var _rp=remote.data.profile;if(_rp&&_rp.height&&!S.profile.height){S.profile=_rp;try{LS.save("bn_profile",_rp);}catch(e){}}
-    var _rk=remote.data.settings&&remote.data.settings.k;
-    if(_rk&&_rk!==S["api"+"Key"]){S["api"+"Key"]=_rk;try{LS.save("bn_"+"api"+"key",_rk);}catch(e){}renderHeader();}
-    // サーバーの記録を正とし、ローカルにマージ（同日は件数が多い方を使う）
-    const rd=remote.data.days||{};
-    Object.entries(rd).forEach(([k,rv])=>{
-      const lv=S.days[k];
-      if(!lv){S.days[k]=rv;return;}
-      if((rv.meals?.length||0)>(lv.meals?.length||0))S.days[k].meals=rv.meals;
-      if((rv.exercises?.length||0)>(lv.exercises?.length||0))S.days[k].exercises=rv.exercises;
-      if(!lv.sleep&&rv.sleep)S.days[k].sleep=rv.sleep;
-      if(!lv.weight&&rv.weight)S.days[k].weight=rv.weight;
-      if((rv.activeKcalAt||0)>(lv.activeKcalAt||0)&&rv.activeKcal!=null){S.days[k].activeKcal=rv.activeKcal;S.days[k].activeKcalAt=rv.activeKcalAt;}
-    });
+    mergeDays(remote.data.days||{});
     LS.save("bn_days",S.days);
     // import.jsonも確認
     await this.importFromGist();
     renderContent();
   }
 };
+// 日ごとのマージ：updatedAtが新しい方を採用。どちらも無い（旧データ）場合は従来の件数比較
+function mergeDays(rd){
+  Object.entries(rd).forEach(([k,rv])=>{
+    const lv=S.days[k];
+    if(!lv){S.days[k]=rv;return;}
+    const ru=rv.updatedAt||0,lu=lv.updatedAt||0;
+    if(ru>lu){
+      const keep=(lv.activeKcalAt||0)>(rv.activeKcalAt||0)?{activeKcal:lv.activeKcal,activeKcalAt:lv.activeKcalAt}:{};
+      S.days[k]={...rv,...keep};return;
+    }
+    if(lu>ru){
+      if((rv.activeKcalAt||0)>(lv.activeKcalAt||0)&&rv.activeKcal!=null){lv.activeKcal=rv.activeKcal;lv.activeKcalAt=rv.activeKcalAt;}
+      return;
+    }
+    if((rv.meals?.length||0)>(lv.meals?.length||0))lv.meals=rv.meals;
+    if((rv.exercises?.length||0)>(lv.exercises?.length||0))lv.exercises=rv.exercises;
+    if(!lv.sleep&&rv.sleep)lv.sleep=rv.sleep;
+    if(!lv.weight&&rv.weight)lv.weight=rv.weight;
+    if((rv.activeKcalAt||0)>(lv.activeKcalAt||0)&&rv.activeKcal!=null){lv.activeKcal=rv.activeKcal;lv.activeKcalAt=rv.activeKcalAt;}
+  });
+}
+// 数値文字列を読む（「1,204.39」のようなカンマ入りにも対応）
+function num(v){return +String(v??"").replace(/[,，\s]/g,"")||0;}
 // データ変更時に自動同期（500msデバウンス）
 let _syncTimer=null;
 function scheduleSync(){
@@ -265,7 +289,8 @@ function scheduleSync(){
   _syncTimer=setTimeout(()=>CS.push(Date.now()),500);
 }
 
-const dk=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;})();
+function todayKey(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;}
+let dk=todayKey();// 日付をまたいでタブを開いたままでも、復帰時に更新する
 const bmi=(h,w)=>h&&w?+(w/(h/100)**2).toFixed(1):null;
 const bmiL=b=>+b<18.5?"低体重":+b<25?"標準":+b<30?"過体重":"肥満";
 const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -277,7 +302,7 @@ function getDay(k){return S.days[k]||{weight:"",meals:[],exercises:[],sleep:null
 function koOf(d){return (d.exercises||[]).reduce((s,e)=>s+(+e.calories||0),0)+(+d.activeKcal||0);}
 function mutDay(k,fn){
   if(!S.days[k])S.days[k]={weight:"",meals:[],exercises:[],sleep:null};
-  S.days[k]=fn(S.days[k]);
+  S.days[k]={...fn(S.days[k]),updatedAt:Date.now()};
   LS.save("bn_days",S.days);
   scheduleSync();
 }
@@ -351,7 +376,7 @@ function handleURLParams(){
   // 体重ショートカット: ?w=体重&kcal=消費(アクティブ)&bf=体脂肪
   if(p.get("w")){
     const w=p.get("w");const bf=p.get("bf")||"";
-    const kcal=Math.round(+(p.get("kcal")||0));
+    const kcal=Math.round(num(p.get("kcal")));
     mutDay(dk,d=>({...d,weight:w,bodyFat:bf,...(kcal>0?{activeKcal:kcal,activeKcalAt:Date.now()}:{})}));
     S.todayW=w;
     history.replaceState(null,"",location.pathname);
@@ -361,6 +386,7 @@ function handleURLParams(){
 
 function render(){renderHeader();renderTabs();renderContent();}
 function refreshFromStorage(){
+  dk=todayKey();
   const d=LS.load("bn_days");if(d){S.days=d;if(d[dk]?.weight)S.todayW=d[dk].weight;}
   renderContent();renderHeader();
   // 復帰時にショートカットからの import.json を確認
@@ -370,7 +396,7 @@ window.addEventListener("pageshow",refreshFromStorage);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFromStorage();});
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v34";
+  document.getElementById("hDate").textContent=dk+" ・v35";
   const b=bmi(S.profile.height,S.profile.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
@@ -594,7 +620,7 @@ function tabSleep(td){
 
 // ── グラフ ──
 function tabGraph(){
-  const entries=Object.entries(S.days).sort((a,b)=>a[0]>b[0]?1:-1).slice(-7);
+  const entries=Object.entries(S.days).filter(([,d])=>!isEmptyDay(d)).sort((a,b)=>a[0]>b[0]?1:-1).slice(-7);
   if(entries.length<2)return `<div style="text-align:center;color:#888;font-size:14px;margin-top:40px">2日以上記録するとグラフが表示されます</div>`;
   const wd=entries.map(([k,d])=>({date:k.slice(5),w:d.weight?+d.weight:null,in:d.meals?.reduce((s,m)=>s+(+m.calories||0),0)||0,out:koOf(d),sl:d.sleep?.hours?+d.sleep.hours:null}));
   function lineSvg(data,key,color){
@@ -673,7 +699,7 @@ ${!S.apiKey?`<div class="apin">⚙️ 設定タブでAPIキーを入力してく
 
 // ── 履歴 ──
 function tabHistory(){
-  const all=Object.keys(S.days).sort().reverse();
+  const all=Object.keys(S.days).filter(k=>!isEmptyDay(S.days[k])).sort().reverse();
   if(!all.length)return `<div style="text-align:center;color:#888;font-size:14px;margin-top:40px">記録がまだありません</div>`;
   return all.map(k=>{
     const d=S.days[k];
@@ -893,7 +919,8 @@ function saveSleep(){
 }
 
 function delMeal(k,i){mutDay(k,d=>({...d,meals:d.meals.filter((_,j)=>j!==i)}));S.editMeal=null;renderContent();}
-function delDay(k){if(!confirm(`${k}のデータを削除しますか？`))return;delete S.days[k];LS.save("bn_days",S.days);renderContent();}
+function delDay(k){if(!confirm(`${k}のデータを削除しますか？`))return;S.days[k]={weight:"",meals:[],exercises:[],sleep:null,updatedAt:Date.now()};LS.save("bn_days",S.days);scheduleSync();renderContent();}
+function isEmptyDay(d){return !d||(!(d.meals||[]).length&&!(d.exercises||[]).length&&!d.sleep&&!d.weight&&!d.activeKcal);}
 
 function saveMealEdit(k,i){
   const n=document.getElementById("emN");
