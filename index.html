@@ -396,7 +396,7 @@ window.addEventListener("pageshow",refreshFromStorage);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFromStorage();});
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v35";
+  document.getElementById("hDate").textContent=dk+" ・v36";
   const b=bmi(S.profile.height,S.profile.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
@@ -760,7 +760,12 @@ ${!pa.open?`<button class="pab" onclick="paOpen('${k}')">＋ 食事を追加</bu
 
 // ── 設定 ──
 function tabSettings(){
-  return `<div class="card cp"><div class="lbl">プロフィール</div>
+  return `<div class="card cg"><div style="font-size:13px;font-weight:800;margin-bottom:6px">📋 記録をまとめてコピー</div>
+<div style="font-size:12px;color:#888;margin-bottom:10px;line-height:1.7">全日の体重・体脂肪・摂取kcal・PFC・消費kcal・食事名をコピーします。ClaudeやSableに貼って分析に使えます（トークンやキーは含みません）。</div>
+<button class="btn fw" style="background:#6BCB77" onclick="copySummary()">📋 コピーする</button>
+${S.copied?`<div style="margin-top:8px;font-size:12px;color:#6BCB77;text-align:center">✅ コピーしました。貼り付けて送ってください</div>`:""}
+</div>
+<div class="card cp"><div class="lbl">プロフィール</div>
   <div class="tc">
     ${[["身長(cm)","height"],["体重(kg)","weight"],["年齢","age"],["目標体重(kg)","goal"],["目標期間(週)","weeks"]].map(([lb,k])=>`
     <div><div style="font-size:10px;color:#888;margin-bottom:3px">${lb}</div><input class="inp" type="number" data-pk="${k}" value="${esc(S.profile[k])}" placeholder="--"></div>`).join("")}
@@ -825,6 +830,27 @@ async function startSync(){
     await CS.push(Date.now());
     renderContent();renderHeader();
   }
+}
+// 分析用のまとめ（秘密情報は含めない）
+function buildSummary(){
+  const r1=v=>Math.round((+v||0)*10)/10;
+  const pr=S.profile||{};
+  const lines=[`BODY Navi 記録まとめ（${dk}時点）`,`身長${pr.height||"?"}cm 年齢${pr.age||"?"} 目標体重${pr.goal||"?"}kg`,
+    "日付,体重kg,体脂肪%,摂取kcal,P g,F g,C g,消費kcal(ウォッチ),運動kcal(手入力),食事[名前 kcal/F]"];
+  Object.keys(S.days).filter(k=>!isEmptyDay(S.days[k])).sort().forEach(k=>{
+    const d=S.days[k],m=d.meals||[];
+    const sum=f=>r1(m.reduce((s,x)=>s+(+x[f]||0),0));
+    const exk=(d.exercises||[]).reduce((s,e)=>s+(+e.calories||0),0);
+    const names=m.map(x=>`${x.timing||""}${String(x.name||"").replace(/[,\n]/g," ")} ${Math.round(+x.calories||0)}/${r1(x.fat)}`).join(" | ");
+    lines.push([k,d.weight||"",d.bodyFat||"",sum("calories"),sum("protein"),sum("fat"),sum("carb"),d.activeKcal||"",exk||"",names].join(","));
+  });
+  return lines.join("\n");
+}
+async function copySummary(){
+  const t=buildSummary();
+  try{await navigator.clipboard.writeText(t);}
+  catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
+  S.copied=true;renderContent();setTimeout(()=>{S.copied=false;if(S.tab===8)renderContent();},4000);
 }
 function clearSyncKey(){S.syncKey="";try{localStorage.removeItem("bn_synckey");}catch(e){}S.syncStatus="";renderContent();}
 
