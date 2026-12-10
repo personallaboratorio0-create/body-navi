@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=45;// 画面表記の版。更新時はここだけ変える
+const APP_VER=46;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -293,7 +293,8 @@ function mergeDays(rd){
   });
 }
 // 数値文字列を読む（「1,204.39」のようなカンマ入りにも対応）
-function num(v){return +String(v??"").replace(/[,，\s]/g,"")||0;}
+// 数値を読む：「1,204.39」「352 kcal」「60.4kg」のような単位・カンマ入りでも最初の数値を取り出す
+function num(v){const m=String(v??"").normalize("NFKC").replace(/[,，]/g,"").match(/-?\d+(?:\.\d+)?/);return m?+m[0]:0;}
 // データ変更時に自動同期（500msデバウンス）
 let _syncTimer=null;
 function scheduleSync(){
@@ -526,10 +527,13 @@ function handleURLParams(){
     S.tab=0;render();
   }
   // 体重ショートカット: ?w=体重&kcal=消費(アクティブ)&bf=体脂肪
-  if(p.get("w")){
-    const w=p.get("w");const bf=p.get("bf")||"";
+  // 体重・体脂肪・kcalのどれか1つでもあれば取り込む（今日まだ体重を測っていない日でもkcalは入る）
+  if(p.has("w")||p.has("kcal")||p.has("bf")){
+    const w=num(p.get("w"));let bf=num(p.get("bf"));if(bf>0&&bf<1)bf=Math.round(bf*1000)/10;// 0.302 → 30.2%
     const kcal=Math.round(num(p.get("kcal")));
-    mutDay(dk,d=>({...d,weight:w,bodyFat:bf,...(kcal>0?{activeKcal:kcal,activeKcalAt:Date.now()}:{})}));
+    // 取り込みの中身を記録（設定タブで確認できる。原因調査用）
+    try{localStorage.setItem("bn_lastimport",JSON.stringify({at:Date.now(),raw:location.search.slice(0,300),w,bf,kcal}));}catch(e){}
+    mutDay(dk,d=>({...d,...(w>0?{weight:String(w)}:{}),...(bf>0?{bodyFat:String(bf)}:{}),...(kcal>0?{activeKcal:kcal,activeKcalAt:Date.now()}:{})}));
     history.replaceState(null,"",location.pathname);
     S.tab=0;render();
   }
@@ -657,8 +661,10 @@ function burnCard(td,isToday){
     <div style="font-size:11px;color:#888">活動分（ウォッチ${act?` ${act}`:" 0"}${exk?`＋運動 ${exk}`:""}）${at?`・${at}時点`:""}</div>
   </div>
   ${bmr?`<div style="font-size:12px;color:#555;margin-top:4px">基礎代謝も含めた1日の目安：約 ${bmr+burn} kcal（基礎代謝 約${bmr}）</div>`:""}
-  ${isToday?`<div style="font-size:10px;color:#aaa;margin-top:4px">朝のショートカットをもう一度押すと、その時点の値に更新されます</div>`:""}`
-  :`<div style="font-size:12px;color:#888;line-height:1.7">${isToday?"まだ取り込まれていません。朝のショートカットを押すと、Apple Watchの消費kcalが入ります。":"この日の記録はありません"}</div>`}
+  ${isToday?`<div style="font-size:10px;color:#aaa;margin-top:4px">最新にするには：ショートカットを押してURLをコピー → SafariのNaviタブのアドレスバーに貼り付けて開く</div>`:""}`
+  :`${isToday&&bmr?(()=>{const n=new Date();const frac=(n.getHours()*60+n.getMinutes())/1440;const so=Math.round(bmr*frac);
+      return `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><div style="font-size:26px;font-weight:900;color:#FF5722">約 ${so} kcal</div><div style="font-size:11px;color:#888">基礎代謝だけで今の時刻までに燃えた分（1日 約${bmr}kcal）</div></div>`;})():""}
+    <div style="font-size:12px;color:#888;line-height:1.7;margin-top:4px">${isToday?"Apple Watchの活動分はまだ入っていません。ショートカットを押してURLをコピー → SafariのNaviタブのアドレスバーに貼り付けて開くと入ります。":"この日の記録はありません"}</div>`}
 </div>`;
 }
 function setTarget(k,v){S.profile.targets={...(S.profile.targets||{}),[k]:v};LS.save("bn_profile",S.profile);scheduleSync();}
@@ -878,6 +884,10 @@ function tabSettings(){
 <button class="btn fw" style="background:#6BCB77" onclick="copySummary()">📋 コピーする</button>
 ${S.copied?`<div style="margin-top:8px;font-size:12px;color:#6BCB77;text-align:center">✅ コピーしました。貼り付けて送ってください</div>`:""}
 </div>
+${(()=>{const li=LS.load("bn_lastimport");if(!li)return "";const t=new Date(li.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+  return `<div class="card cy"><div class="lbl">⌚ 最後のショートカット取り込み（${t}）</div>
+  <div style="font-size:13px;color:#2D2D2D">体重 ${li.w||"なし"}／体脂肪 ${li.bf||"なし"}／消費 ${li.kcal||"なし（0）"}kcal</div>
+  <div style="font-size:10px;color:#aaa;margin-top:4px;word-break:break-all">受け取った内容：${esc(decodeURIComponent(li.raw||""))}</div></div>`;})()}
 <div class="card co"><div class="lbl">1日の目標</div>
   <div class="tc">
     ${[["カロリー(kcal)","kcal"],["タンパク質 P(g)","p"],["脂質 F(g)","f"],["炭水化物 C(g)","c"]].map(([lb,k])=>`
