@@ -94,7 +94,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span id="hDate" style="font-size:12px;color:rgba(255,255,255,0.9)"></span>
       <span id="hBmi" style="font-size:12px;color:rgba(255,255,255,0.9);display:none"></span>
-      <span id="hSync" style="font-size:11px;color:rgba(255,255,255,0.8);display:none;cursor:pointer" onclick="go(3)"></span>
+      <span id="hSync" style="font-size:11px;color:rgba(255,255,255,0.8);display:none;cursor:pointer" onclick="go(2)"></span>
     </div>
   </div>
 </div>
@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=42;// 画面表記の版。更新時はここだけ変える
+const APP_VER=44;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -440,7 +440,7 @@ const FOOD_DB=[
 
 const TIMINGS=["朝","昼","晩","おやつ","夜食"];
 const QE=["😫","😴","😐","😊","🌟"];
-const TABS=["🏠 今日","📅 記録","💬 相談","⚙️ 設定"];
+const TABS=["🏠 今日","📅 記録","⚙️ 設定"];
 const r1=v=>Math.round((+v||0)*10)/10;
 function nowTime(){return new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});}
 function autoTiming(){const h=new Date().getHours();return h<10?"朝":h<15?"昼":h<17?"おやつ":h<21?"晩":"夜食";}
@@ -490,8 +490,8 @@ function init(){
   const p=LS.load("bn_profile");if(p)S.profile={...S.profile,...p};
   const d=LS.load("bn_days");if(d){S.days=d;}
   S.chat=LS.load("bn_chat")||[];
-  // APIキーはこの端末のlocalStorageだけに保存（コード直書き・Gist保存はしない）
-  S.apiKey=LS.load("bn_apikey")||"";
+  // AI相談は廃止（相談はSableが担当）。端末に残っている古いAPIキーも消す
+  try{localStorage.removeItem("bn_apikey");}catch(e){}
   const sk=LS.load("bn_synckey");if(sk)S.syncKey=sk;
   const ls=LS.load("bn_lastsync");if(ls)S.lastSync=ls;
   S.timing=autoTiming();
@@ -578,8 +578,7 @@ function renderTabs(){
 function go(i){S.tab=i;S.editMeal=null;S.q="";S.manualOpen=false;render();window.scrollTo(0,0);}
 function renderContent(){
   const el=document.getElementById("content");
-  el.innerHTML=(S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}<button onclick="undoAdd()">元に戻す</button></div>`:"")+(S.tab===0?tabToday():S.tab===1?tabRecords():S.tab===2?tabAI():tabSettings());
-  if(S.tab===2){const ca=document.getElementById("chatArea");if(ca)ca.scrollTop=ca.scrollHeight;}
+  el.innerHTML=(S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}${S.toast.prev?`<button onclick="undoAdd()">元に戻す</button>`:""}</div>`:"")+(S.tab===0?tabToday():S.tab===1?tabRecords():tabSettings());
 }
 
 // ── 今日 ──
@@ -594,6 +593,7 @@ function tabToday(){
   return `
 ${dateSelector()}
 ${tokenWarn()}${remainCard(t,isToday?"今日":k)}
+<button class="btn fw" style="background:linear-gradient(135deg,#6BCB77,#4D96FF);margin-bottom:12px" onclick="sendToSable()">📤 Sableに送る（コーチ用まとめ）</button>
 <div class="card cl">
   <div class="lbl">＋ 食べたものを追加</div>
   <div class="timr">${TIMINGS.map(x=>`<button class="timb${S.timing===x?" on":""}" onclick="setTiming('${x}')">${x}</button>`).join("")}</div>
@@ -694,7 +694,9 @@ function estimateMaintenance(){
   const mt=wpts.reduce((a,p)=>a+p.t,0)/wpts.length,mw=wpts.reduce((a,p)=>a+p.w,0)/wpts.length;
   const slope=wpts.reduce((a,p)=>a+(p.t-mt)*(p.w-mw),0)/(wpts.reduce((a,p)=>a+(p.t-mt)**2,0)||1);// kg/日
   const tdee=Math.round(avg-slope*7200);
-  return{ok:true,days:intake.length,wdays:wpts.length,avg:Math.round(avg),weekly:r1(slope*7),tdee};
+  // 推定が基礎代謝より低いのは記録漏れの可能性が高い
+  const floor=bmrKatch()||1100;
+  return{ok:true,days:intake.length,wdays:wpts.length,avg:Math.round(avg),weekly:r1(slope*7),tdee,suspect:tdee<floor};
 }
 function bmrKatch(){const lb=latestBody();const w=num(lb.weight),bf=num(lb.bodyFat);if(!w||!bf)return null;return Math.round(370+21.6*w*(1-bf/100));}
 function tokenWarn(){
@@ -703,6 +705,41 @@ function tokenWarn(){
   if(!S.syncKey||left>14)return "";
   return `<div class="card" style="border:2px solid #FF6B6B;background:#FFF0F0"><div style="font-size:13px;font-weight:800;color:#FF6B6B;margin-bottom:6px">⚠️ 同期トークンの期限まであと${Math.max(left,0)}日（${ex}）</div>
   <div style="font-size:12px;color:#555;line-height:1.8">① <a href="https://github.com/settings/tokens" target="_blank" style="color:#4D96FF">GitHubのトークン一覧</a>を開く<br>② BODY Navi のトークン →「Regenerate token」→ 期限を選んで再発行<br>③ 表示された ghp_… をコピー → 設定タブのトークン欄に貼る →「今すぐ同期」</div></div>`;
+}
+
+// ── Sable（コーチ）へ渡すまとめ ──
+function dayLine(k){
+  const d=S.days[k]||{};const t=totals(d.meals);const pf=t.calories?Math.round(t.fat*9/t.calories*100):0;
+  const ex=(d.exercises||[]).map(e=>`${e.type}${e.minutes?e.minutes+"分":""}`).join("・");
+  const meals=(d.meals||[]).map(m=>`${m.timing||""}:${stripQty(m.name)}${(+m.qty||1)!==1?"×"+m.qty:""} ${m.calories}kcal F${r1(m.fat)}`).join(" / ");
+  return `${k.slice(5)}${k===dk?"(途中)":""} 摂取${t.calories}kcal P${t.protein} F${t.fat}(脂質${pf}%) C${t.carb}`+
+    `${d.weight?` 体重${d.weight}`:""}${d.bodyFat?` 体脂肪${d.bodyFat}%`:""}${d.activeKcal?` 消費(ウォッチ)${d.activeKcal}`:""}${ex?` 運動:${ex}`:""}`+
+    `\n  ${meals||"食事記録なし"}`;
+}
+function buildCoachSummary(){
+  const T=targets();const lb=latestBody();const b=bmi(S.profile.height,lb.weight);const e=estimateMaintenance();const bmr=bmrKatch();
+  const now=new Date();const ks=[];
+  for(let i=0;i<28;i++){const x=new Date(now);x.setDate(x.getDate()-i);ks.push(`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`);}
+  const past=ks.slice(1).filter(k=>S.days[k]&&totals(S.days[k].meals).calories>0);
+  const avg=f=>past.length?r1(past.reduce((a,k)=>a+totals(S.days[k].meals)[f],0)/past.length):0;
+  const aK=Math.round(avg("calories")),aF=avg("fat");
+  const act=ks.slice(1).map(k=>+(S.days[k]||{}).activeKcal||0).filter(v=>v>0);
+  const last7=ks.slice(0,7).reverse().filter(k=>S.days[k]&&!isEmptyDay(S.days[k]));
+  return [`【BODY Navi → Sable】${dk} ${nowTime()} 送信（v${APP_VER}）`,
+    `目標：${T.kcal}kcal・P${T.p}g・F${T.f}g・C${T.c}g`,
+    `体：体重${lb.weight||"?"}kg${lb.wDate?`(${lb.wDate.slice(5)})`:""} 体脂肪${lb.bodyFat||"?"}% BMI${b||"?"} 身長${S.profile.height||"?"}cm`,
+    `推定：${e.ok?`消費 約${e.tdee}kcal/日（食事記録${e.days}日・体重${e.wdays}日、体重 週${e.weekly}kg）${e.suspect?"※基礎代謝未満＝記録漏れの可能性大、参考外":""}`:`消費は記録不足で未推定（あと食事${e.need}日・体重${e.needW}日）`}${bmr?` 基礎代謝 約${bmr}kcal`:""}`,
+    `直近28日（今日を除く・記録${past.length}日）平均：摂取${aK}kcal P${avg("protein")} F${aF}(脂質${aK?Math.round(aF*9/aK*100):0}%) C${avg("carb")}${act.length?` 消費(ウォッチ)${Math.round(act.reduce((a,b)=>a+b,0)/act.length)}kcal`:""}`,
+    `直近7日：`,...last7.map(dayLine)].join("\n");
+}
+async function sendToSable(){
+  const text=buildCoachSummary();
+  if(navigator.share){
+    try{await navigator.share({text});return;}catch(e){if(e&&e.name==="AbortError")return;}
+  }
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
+  showToast("コピーしました。Sableに貼り付けてください",null,null);
 }
 
 // ── 記録 ──
@@ -728,6 +765,7 @@ function maintCard(){
   return `<div class="card cp"><div class="lbl">あなたの消費カロリー（推定）</div>
   ${e.ok?`<div style="font-size:24px;font-weight:900;color:#C77DFF">約 ${e.tdee} kcal／日</div>
   <div style="font-size:11px;color:#888;line-height:1.7;margin:4px 0 8px">直近28日のうち食事記録${e.days}日・体重${e.wdays}日から逆算（平均摂取 ${e.avg}kcal、体重 週${e.weekly>0?"+":""}${e.weekly}kg）</div>
+  ${e.suspect?`<div style="font-size:12px;color:#FF6B6B;font-weight:700;margin-bottom:6px">⚠️ 基礎代謝より低く出ています。記録していない食事がある可能性が高く、この数字は参考になりません</div>`:""}
   <div style="font-size:13px;font-weight:700;color:#2D2D2D">目標 ${T.kcal}kcal を守ると：週 約${r1(Math.abs((e.tdee-T.kcal)*7/7200))}kg ${e.tdee>=T.kcal?"減る":"増える"}ペース</div>`
   :`<div style="font-size:12px;color:#888;line-height:1.7">記録がたまると、食べた量と体重の変化から「実際に1日どれだけ使っているか」を計算します。<br>あと 食事${e.need}日・体重${e.needW}日分（直近28日内）</div>`}
   ${bmr?`<div style="font-size:12px;color:#555;margin-top:8px;padding-top:8px;border-top:1px solid #F0E8DC">基礎代謝（体重と体脂肪率から推定）：約 ${bmr} kcal</div>`:""}
@@ -841,11 +879,6 @@ ${S.copied?`<div style="margin-top:8px;font-size:12px;color:#6BCB77;text-align:c
 ${CS._parse().token?`<div style="padding:8px 12px;border-radius:10px;background:rgba(77,150,255,0.1);font-size:12px;color:#4D96FF">
   ${S.syncStatus==="✅"?`✅ 同期済み`+(S.lastSync?` (${S.lastSync})`:""):S.syncStatus==="⏳"?"⏳ 同期中...":S.syncStatus==="❌"?"❌ 同期失敗（トークンを確認してください）":"☁️ トークン設定済み"}
 </div>`:`<div style="padding:8px 12px;border-radius:10px;background:#f9f9f9;font-size:12px;color:#aaa">GitHubトークンを入力してください</div>`}
-</div>
-<div class="card cp"><div style="font-size:13px;font-weight:800;margin-bottom:8px">💬 相談用のAPIキー（任意）</div>
-<div style="font-size:12px;color:#888;margin-bottom:10px;line-height:1.7">相談タブを使う時だけ必要です。キーはこの端末にだけ保存され、同期やコードには入りません。<br><a href="https://console.anthropic.com/settings/keys" target="_blank" style="color:#4D96FF">キーの発行ページ</a>で作って貼り付けてください。</div>
-<input class="inp" type="password" value="${esc(S.apiKey||"")}" placeholder="sk-ant-..." onchange="saveApiKey(this.value);renderContent()" autocomplete="off">
-<div style="margin-top:8px;font-size:12px;color:${S.apiKey?"#6BCB77":"#aaa"}">${S.apiKey?"✅ 設定済み（相談タブが使えます）":"未設定（相談タブ以外はそのまま使えます）"}</div>
 </div>`;
 }
 function saveSyncKey(v){
@@ -888,85 +921,9 @@ async function copySummary(){
   const t=buildSummary();
   try{await navigator.clipboard.writeText(t);}
   catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
-  S.copied=true;renderContent();setTimeout(()=>{S.copied=false;if(S.tab===3)renderContent();},4000);
+  S.copied=true;renderContent();setTimeout(()=>{S.copied=false;if(S.tab===2)renderContent();},4000);
 }
 function clearSyncKey(){S.syncKey="";try{localStorage.removeItem("bn_synckey");}catch(e){}S.syncStatus="";renderContent();}
-
-// ── 相談（AI・任意） ──
-// APIキーが無くても他の機能はすべて動く。キーは設定タブで本人が入力し、この端末にだけ保存する。
-const AI_MODEL="claude-sonnet-5-5";
-async function api(messages,system){
-  if(!S.apiKey)throw new Error("設定タブでAPIキーを入れると使えます");
-  const body={model:AI_MODEL,max_tokens:1024,messages};
-  if(system)body.system=system;
-  let res;
-  try{
-    res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
-      headers:{"Content-Type":"application/json","x-api-key":S.apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-      body:JSON.stringify(body)});
-  }catch(e){throw new Error("通信できませんでした。電波を確認してもう一度押してください");}
-  const j=await res.json().catch(()=>({}));
-  if(res.status===401)throw new Error("APIキーが無効です。設定タブで新しいキーを入れ直してください");
-  if(res.status===429)throw new Error("混み合っています。少し待ってからもう一度押してください");
-  if(!res.ok)throw new Error(j?.error?.message||"エラー "+res.status);
-  return (j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
-}
-function recordContext(){
-  const T=targets();const lb=latestBody();
-  const ks=Object.keys(S.days).filter(k=>k<=dk&&!isEmptyDay(S.days[k])).sort().slice(-7);
-  const rows=ks.map(k=>{const d=S.days[k];const t=totals(d.meals);const pf=t.calories?Math.round(t.fat*9/t.calories*100):0;
-    return `${k}${k===dk?"(今日・途中)":""}: ${t.calories}kcal P${t.protein} F${t.fat}(脂質${pf}%) C${t.carb}${d.weight?" 体重"+d.weight:""}${d.activeKcal?" 消費"+d.activeKcal:""}／${(d.meals||[]).map(m=>`${m.timing||""}${stripQty(m.name)}${(+m.qty||1)!==1?"×"+m.qty:""}(${m.calories}kcal F${r1(m.fat)})`).join("、")}`;}).join("\n");
-  const e=estimateMaintenance();const bmr=bmrKatch();
-  return `【目標】1日 ${T.kcal}kcal・P${T.p}g・F${T.f}g・C${T.c}g
-【体】身長${S.profile.height||"?"}cm 年齢${S.profile.age||"?"} 体重${lb.weight||"?"}kg 体脂肪${lb.bodyFat||"?"}%
-【推定】${e.ok?`消費カロリー約${e.tdee}kcal/日（記録${e.days}日・体重週${e.weekly}kg）`:"消費カロリーは記録不足で未推定"}${bmr?`、基礎代謝約${bmr}kcal`:""}
-【直近7日の記録】
-${rows||"記録なし"}`;
-}
-const AI_SYS=`あなたはBODY Naviのダイエットコーチ。日本語で、本音ベースだが前向きに、端的に答える。
-ルール：下の記録と本人の質問だけを根拠にする。記録にない体質・持病・食事制限・目標を推測で書かない。分からないことは分からないと言う。数値は記録から計算して示す。医療的な判断が必要そうなら受診をすすめる。`;
-async function getAdvice(){
-  if(!S.apiKey||S.advBusy)return;
-  S.advBusy=true;S.advice="";renderContent();
-  try{S.advice=await api([{role:"user",content:recordContext()+"\n\n今日までの記録を見て、①目標との差（特に脂質）②うまくいっている点 ③明日の具体的な行動1つ、を300字以内で。"}],AI_SYS);}
-  catch(e){S.advice="⚠️ "+e.message;}
-  S.advBusy=false;renderContent();
-}
-async function sendChat(){
-  const el=document.getElementById("iCI");const msg=(el?el.value:"").trim();
-  if(!msg||S.busy||!S.apiKey)return;
-  S.busy=true;S.chat.push({role:"user",text:msg});LS.save("bn_chat",S.chat.slice(-40));renderContent();
-  try{
-    const hist=S.chat.slice(-20).filter(m=>!m.err).map(m=>({role:m.role==="user"?"user":"assistant",content:m.text}));
-    while(hist.length&&hist[0].role!=="user")hist.shift();
-    const reply=await api(hist,AI_SYS+"\n\n"+recordContext());
-    S.chat.push({role:"assistant",text:reply});
-  }catch(e){S.chat.push({role:"assistant",text:"⚠️ "+e.message,err:true});}
-  S.chat=S.chat.slice(-40);LS.save("bn_chat",S.chat);scheduleSync();
-  S.busy=false;renderContent();
-}
-function setHint(t){const el=document.getElementById("iCI");if(el){el.value=t;el.focus();}}
-function tabAI(){
-  if(!S.apiKey)return `<div class="card cp"><div style="font-size:13px;font-weight:800;margin-bottom:8px">💬 相談（AI）</div>
-  <div style="font-size:12px;color:#888;line-height:1.8">記録をもとにAIに相談できる追加機能です。使う場合だけ、設定タブでAnthropicのAPIキーを入れてください（使った分だけ課金されます）。<br>キーを入れなくても、他の機能はすべてそのまま使えます。</div>
-  <button class="btn fw" style="background:#C77DFF;margin-top:10px" onclick="go(3)">設定タブを開く</button></div>`;
-  const hints=["脂質が多めの日はどうすればいい？","今週の食べ方を評価して","明日なにを食べるといい？"];
-  return `<div class="card cp"><div style="font-size:13px;font-weight:800;margin-bottom:8px">💡 今日のアドバイス</div>
-  <button class="btn fw" style="background:${S.advBusy?"#ddd":"#C77DFF"}" ${S.advBusy?"disabled":""} onclick="getAdvice()">${S.advBusy?"⏳ 分析中...":"🔬 記録からアドバイスを作る"}</button>
-  ${S.advice?`<div style="font-size:14px;line-height:1.85;white-space:pre-wrap;margin-top:10px">${esc(S.advice)}</div>`:""}
-</div>
-<div class="chat-wrap" id="chatArea">
-${S.chat.length===0?`<div style="margin:auto;text-align:center;color:#888;font-size:13px">記録を見ながら相談に乗ります 💬</div>`:""}
-${S.chat.map(m=>`<div class="cm ${m.role==="user"?"u":"a"}">${esc(m.text)}</div>`).join("")}
-${S.busy?`<div class="cm a" style="color:#888;font-size:12px">考えています...</div>`:""}
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">${hints.map(h=>`<button onclick="setHint('${h}')" style="font-size:11px;padding:4px 10px;border-radius:16px;border:1.5px solid #F0E8DC;background:#fff;color:#C77DFF;cursor:pointer">${h}</button>`).join("")}</div>
-<div style="display:flex;gap:8px;margin-top:8px">
-  <input class="inp" id="iCI" placeholder="メッセージ" style="flex:1;border-radius:24px" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();sendChat();}">
-  <button onclick="sendChat()" ${S.busy?"disabled":""} style="width:46px;height:46px;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(135deg,#C77DFF,#FF6B6B);color:#fff;font-size:16px;font-weight:900">➤</button>
-</div>`;
-}
-function saveApiKey(v){S.apiKey=v.trim();try{if(S.apiKey)localStorage.setItem("bn_apikey",JSON.stringify(S.apiKey));else localStorage.removeItem("bn_apikey");}catch(e){}}
 
 // ── 共通部品 ──
 function dateSelector(){
