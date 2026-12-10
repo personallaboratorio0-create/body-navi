@@ -75,6 +75,8 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 .qbtn{min-width:38px;height:34px;border-radius:9px;border:1.5px solid #FF9A3C;background:#FFF7E6;color:#E67E22;font-size:14px;font-weight:800;cursor:pointer;}
 .qty{display:flex;gap:4px;flex-shrink:0;}
 .qty button{width:34px;height:34px;border-radius:50%;border:1.5px solid #F0E8DC;background:#fff;color:#FF6B6B;font-size:18px;font-weight:800;cursor:pointer;}
+.qty button.del{border-color:#FFD6D6;background:#FFF5F5;font-size:15px;}
+.chipx{margin-left:6px;color:#999;font-weight:400;}
 .lnk{margin-top:10px;background:none;border:none;color:#888;font-size:12px;cursor:pointer;text-decoration:underline;}
 .toast{position:sticky;top:6px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#E8F5E9;color:#2E7D32;border:1.5px solid #A5D6A7;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:10px;}
 .toast button{flex-shrink:0;border:none;background:#fff;color:#2E7D32;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;}
@@ -535,7 +537,7 @@ function latestBody(){
 }
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v40";
+  document.getElementById("hDate").textContent=dk+" ・v41";
   const lb=latestBody();const b=bmi(S.profile.height,lb.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
@@ -552,7 +554,7 @@ function renderTabs(){
 function go(i){S.tab=i;S.editMeal=null;S.q="";S.manualOpen=false;render();window.scrollTo(0,0);}
 function renderContent(){
   const el=document.getElementById("content");
-  el.innerHTML=S.tab===0?tabToday():S.tab===1?tabRecords():S.tab===2?tabAI():tabSettings();
+  el.innerHTML=(S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}<button onclick="undoAdd()">元に戻す</button></div>`:"")+(S.tab===0?tabToday():S.tab===1?tabRecords():S.tab===2?tabAI():tabSettings());
   if(S.tab===2){const ca=document.getElementById("chatArea");if(ca)ca.scrollTop=ca.scrollHeight;}
 }
 
@@ -560,18 +562,22 @@ function renderContent(){
 function tabToday(){
   const k=S.selectedDate||dk;const td=getDay(k);const t=totals(td.meals);
   const isToday=k===dk;
-  const freq=frequentFoods(8);
-  const chips=freq.length?freq:["みかん","卵","納豆","ご飯","味噌汁","バナナ","ヨーグルト","牛乳"].map(n=>{const f=FOOD_DB.find(x=>x.n===n);return f?{name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.u}:null;}).filter(Boolean);
+  const hidden=new Set(S.profile.hiddenChips||[]);
+  const freq=frequentFoods(20).filter(c=>!hidden.has(c.name)).slice(0,8);
+  const defs=["みかん","卵","納豆","ご飯","味噌汁","バナナ","ヨーグルト","牛乳"].filter(n=>!hidden.has(n)).map(n=>{const f=FOOD_DB.find(x=>x.n===n);return f?{name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.u}:null;}).filter(Boolean);
+  const chips=[...freq,...defs.filter(d=>!freq.some(f=>f.name===d.name))].slice(0,8);
   S._chips=chips;
   return `
-${S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}<button onclick="undoAdd()">取り消す</button></div>`:""}
 ${dateSelector()}
 ${tokenWarn()}${remainCard(t,isToday?"今日":k)}
 <div class="card cl">
   <div class="lbl">＋ 食べたものを追加</div>
   <div class="timr">${TIMINGS.map(x=>`<button class="timb${S.timing===x?" on":""}" onclick="setTiming('${x}')">${x}</button>`).join("")}</div>
-  <div style="font-size:10px;color:#888;margin-bottom:5px">よく食べるもの（タップで追加）</div>
-  <div class="chips">${chips.map((c,i)=>`<button class="chip" onclick="addChip(${i})">${esc(c.name)}</button>`).join("")}</div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+    <span style="font-size:10px;color:#888">${S.chipEdit?"×を押すと一覧から外れます（記録は消えません）":"よく食べるもの（タップで追加）"}</span>
+    <button class="lnk" style="margin:0" onclick="S.chipEdit=!S.chipEdit;renderContent()">${S.chipEdit?"完了":"並びを整理"}</button>
+  </div>
+  <div class="chips">${chips.map((c,i)=>S.chipEdit?`<button class="chip" style="border-color:#FF6B6B;background:#FFF5F5;color:#FF6B6B" onclick="hideChip(${JSON.stringify(c.name).replace(/"/g,"&quot;")})">${esc(c.name)}<span class="chipx">×</span></button>`:`<button class="chip" onclick="addChip(${i})">${esc(c.name)}</button>`).join("")}</div>
   <input class="inp" id="iQ" value="${esc(S.q||"")}" placeholder="🔍 食べ物の名前で探す（例：みかん）" oninput="onSearch(this.value)" autocomplete="off">
   <div id="sres">${searchHTML()}</div>
   <button class="lnk" onclick="S.manualOpen=!S.manualOpen;renderContent()">${S.manualOpen?"▲ 手入力を閉じる":"✏️ 見つからない時は手入力"}</button>
@@ -620,10 +626,9 @@ function onSearch(v){S.q=v;const el=document.getElementById("sres");if(el)el.inn
 function addItem(name,base,qty,unit){
   const k=S.selectedDate||dk;
   const meal={name,...withQty(base,qty),unit:unit||"",timing:S.timing,time:nowTime(),photo:null};
+  const prev=[...getDay(k).meals];
   mutDay(k,d=>({...d,meals:[...d.meals,meal]}));
-  S.toast={msg:`${name}${qty!==1?" ×"+qty:""} を追加しました（${meal.calories} kcal）`,k};
-  S.q="";renderContent();
-  clearTimeout(S._tt);S._tt=setTimeout(()=>{S.toast=null;if(S.tab===0)renderContent();},6000);
+  S.q="";showToast(`${name}${qty!==1?" ×"+qty:""} を追加しました（${meal.calories} kcal）`,k,prev);
 }
 function addChip(i){const c=(S._chips||[])[i];if(c)addItem(c.name,c.base,1,c.unit);}
 function addRes(i,q){const r=(S._res||[])[i];if(r)addItem(r.name,r.base,q,r.unit);}
@@ -633,9 +638,13 @@ function addManual(){
   addItem(name,{calories:num(g("mK").value),protein:num(g("mP").value),fat:num(g("mF").value),carb:num(g("mC").value)},1,"");
   S.manualOpen=false;renderContent();
 }
+function showToast(msg,k,prev){
+  S.toast={msg,k,prev};renderContent();
+  clearTimeout(S._tt);S._tt=setTimeout(()=>{S.toast=null;renderContent();},6000);
+}
 function undoAdd(){
-  if(!S.toast)return;const k=S.toast.k;
-  mutDay(k,d=>({...d,meals:d.meals.slice(0,-1)}));
+  if(!S.toast)return;const{k,prev}=S.toast;
+  if(prev)mutDay(k,d=>({...d,meals:prev}));
   S.toast=null;renderContent();
 }
 function changeQty(k,i,delta){
@@ -978,6 +987,7 @@ function mealHTML(m,i,k){
 <div class="qty">
   <button onclick="changeQty('${k}',${i},-0.5)">−</button>
   <button onclick="changeQty('${k}',${i},1)">＋</button>
+  <button class="del" onclick="delMeal('${k}',${i})" aria-label="削除">🗑</button>
 </div>
 </div>`;
 }
@@ -993,7 +1003,12 @@ function saveWeight(){
   mutDay(dk,d=>({...d,weight:w}));
   render();
 }
-function delMeal(k,i){mutDay(k,d=>({...d,meals:d.meals.filter((_,j)=>j!==i)}));S.editMeal=null;renderContent();}
+function delMeal(k,i){
+  const prev=[...getDay(k).meals];const m=prev[i];if(!m)return;
+  mutDay(k,d=>({...d,meals:d.meals.filter((_,j)=>j!==i)}));S.editMeal=null;
+  showToast(`${stripQty(m.name)} を削除しました`,k,prev);
+}
+function hideChip(name){const h=new Set(S.profile.hiddenChips||[]);h.add(name);S.profile.hiddenChips=[...h];LS.save("bn_profile",S.profile);scheduleSync();renderContent();}
 function delDay(k){if(!confirm(`${k}のデータを削除しますか？`))return;S.days[k]={weight:"",meals:[],exercises:[],sleep:null,updatedAt:Date.now()};LS.save("bn_days",S.days);scheduleSync();renderContent();}
 function isEmptyDay(d){return !d||(!(d.meals||[]).length&&!(d.exercises||[]).length&&!d.sleep&&!d.weight&&!d.activeKcal);}
 function saveMealEdit(k,i){
