@@ -145,6 +145,7 @@ const CS={
       S.syncStatus="⏳";renderHeader();
       const r=await fetch(`https://api.github.com/gists/${gistId}`,{headers:this._headers(token),cache:"no-store"});
       if(!r.ok)throw new Error("gist fetch failed "+r.status);
+      try{const ex=r.headers.get("github-authentication-token-expiration");if(ex){const d=ex.slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&S.profile.tokenExp!==d){S.profile.tokenExp=d;LS.save("bn_profile",S.profile);}}}catch(e){}
       const g=await r.json();
       const content=g.files?.["bodynavi.json"]?.content;
       if(!content)return null;
@@ -532,7 +533,7 @@ function latestBody(){
 }
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v38";
+  document.getElementById("hDate").textContent=dk+" ・v39";
   const lb=latestBody();const b=bmi(S.profile.height,lb.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
@@ -562,7 +563,7 @@ function tabToday(){
   return `
 ${S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}<button onclick="undoAdd()">取り消す</button></div>`:""}
 ${dateSelector()}
-${remainCard(t,isToday?"今日":k)}
+${tokenWarn()}${remainCard(t,isToday?"今日":k)}
 <div class="card cl">
   <div class="lbl">＋ 食べたものを追加</div>
   <div class="timr">${TIMINGS.map(x=>`<button class="timb${S.timing===x?" on":""}" onclick="setTiming('${x}')">${x}</button>`).join("")}</div>
@@ -644,6 +645,30 @@ function changeQty(k,i,delta){
   renderContent();
 }
 
+// ── 維持カロリーの推定（食べた量の平均と体重の変化から逆算） ──
+function estimateMaintenance(){
+  const end=new Date();const keys=[];
+  for(let i=1;i<=28;i++){const x=new Date(end);x.setDate(x.getDate()-i);keys.push(`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`);}
+  // 今日は途中なので除外し、昨日までの28日
+  const intake=keys.map(k=>totals((S.days[k]||{}).meals).calories).filter(v=>v>0);
+  const wpts=keys.map(k=>({t:(new Date(k)-end)/864e5,w:num((S.days[k]||{}).weight)})).filter(p=>p.w>0);
+  const need=Math.max(0,10-intake.length),needW=Math.max(0,5-wpts.length);
+  if(need||needW)return{ok:false,need,needW,days:intake.length};
+  const avg=intake.reduce((a,b)=>a+b,0)/intake.length;
+  const mt=wpts.reduce((a,p)=>a+p.t,0)/wpts.length,mw=wpts.reduce((a,p)=>a+p.w,0)/wpts.length;
+  const slope=wpts.reduce((a,p)=>a+(p.t-mt)*(p.w-mw),0)/(wpts.reduce((a,p)=>a+(p.t-mt)**2,0)||1);// kg/日
+  const tdee=Math.round(avg-slope*7200);
+  return{ok:true,days:intake.length,wdays:wpts.length,avg:Math.round(avg),weekly:r1(slope*7),tdee};
+}
+function bmrKatch(){const lb=latestBody();const w=num(lb.weight),bf=num(lb.bodyFat);if(!w||!bf)return null;return Math.round(370+21.6*w*(1-bf/100));}
+function tokenWarn(){
+  const ex=S.profile.tokenExp||"2027-01-05";
+  const left=Math.ceil((new Date(ex+"T00:00:00")-new Date())/864e5);
+  if(!S.syncKey||left>14)return "";
+  return `<div class="card" style="border:2px solid #FF6B6B;background:#FFF0F0"><div style="font-size:13px;font-weight:800;color:#FF6B6B;margin-bottom:6px">⚠️ 同期トークンの期限まであと${Math.max(left,0)}日（${ex}）</div>
+  <div style="font-size:12px;color:#555;line-height:1.8">① <a href="https://github.com/settings/tokens" target="_blank" style="color:#4D96FF">GitHubのトークン一覧</a>を開く<br>② BODY Navi のトークン →「Regenerate token」→ 期限を選んで再発行<br>③ 表示された ghp_… をコピー → 設定タブのトークン欄に貼る →「今すぐ同期」</div></div>`;
+}
+
 // ── 記録 ──
 function tabRecords(){
   const lb=latestBody();const b=bmi(S.profile.height,lb.weight);
@@ -658,8 +683,20 @@ function tabRecords(){
     <button class="btn" style="background:#FFD93D;color:#2D2D2D" onclick="saveWeight()">保存</button>
   </div>
 </div>
+${maintCard()}
 ${tabGraph()}
 ${tabHistory()}`;
+}
+function maintCard(){
+  const e=estimateMaintenance();const T=targets();const bmr=bmrKatch();
+  return `<div class="card cp"><div class="lbl">あなたの消費カロリー（推定）</div>
+  ${e.ok?`<div style="font-size:24px;font-weight:900;color:#C77DFF">約 ${e.tdee} kcal／日</div>
+  <div style="font-size:11px;color:#888;line-height:1.7;margin:4px 0 8px">直近28日のうち食事記録${e.days}日・体重${e.wdays}日から逆算（平均摂取 ${e.avg}kcal、体重 週${e.weekly>0?"+":""}${e.weekly}kg）</div>
+  <div style="font-size:13px;font-weight:700;color:#2D2D2D">目標 ${T.kcal}kcal を守ると：週 約${r1(Math.abs((e.tdee-T.kcal)*7/7200))}kg ${e.tdee>=T.kcal?"減る":"増える"}ペース</div>`
+  :`<div style="font-size:12px;color:#888;line-height:1.7">記録がたまると、食べた量と体重の変化から「実際に1日どれだけ使っているか」を計算します。<br>あと 食事${e.need}日・体重${e.needW}日分（直近28日内）</div>`}
+  ${bmr?`<div style="font-size:12px;color:#555;margin-top:8px;padding-top:8px;border-top:1px solid #F0E8DC">基礎代謝（体重と体脂肪率から推定）：約 ${bmr} kcal</div>`:""}
+  <div style="font-size:10px;color:#aaa;margin-top:6px">※記録していない食事があると少なめに出ます。基礎代謝の正確な値は呼気ガス測定でしか分かりません。</div>
+</div>`;
 }
 function tabGraph(){
   const entries=Object.entries(S.days).filter(([,d])=>!isEmptyDay(d)).sort((a,b)=>a[0]>b[0]?1:-1).slice(-7);
