@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>BODY Navi 🧭</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -99,6 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
+const APP_VER=42;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -294,7 +298,7 @@ function num(v){return +String(v??"").replace(/[,，\s]/g,"")||0;}
 let _syncTimer=null;
 function scheduleSync(){
   clearTimeout(_syncTimer);
-  _syncTimer=setTimeout(()=>CS.push(Date.now()),500);
+  _syncTimer=setTimeout(()=>{_syncTimer=null;CS.push(Date.now());},500);
 }
 
 function todayKey(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;}
@@ -494,10 +498,12 @@ function init(){
   render();
   handleURLParams();
   if(S.syncKey){CS.mergeFromServer().then(()=>{renderContent();renderHeader();});}
+  checkUpdate();
 }
 
 function handleURLParams(){
   const p=new URLSearchParams(location.search);
+  if(p.has("r")&&!p.has("m")&&!p.has("w"))history.replaceState(null,"",location.pathname);
   // 食事リンク: ?m=1&n=名前&k=kcal&p=P&f=F&c=C&t=タイミング
   if(p.get("m")==="1"){
     const name=p.get("n")||"";
@@ -520,6 +526,24 @@ function handleURLParams(){
   }
 }
 
+// ── 新しい版が公開されていたら自動で読み込み直す（ショートカットから開いても古い画面のままにしない） ──
+async function checkUpdate(){
+  try{
+    const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"});
+    if(!r.ok)return;
+    const m=(await r.text()).match(/const APP_VER=(\d+)/);
+    const latest=m?+m[1]:0;
+    if(latest>APP_VER){
+      // 取り込んだばかりのデータを先にGistへ送ってから読み込み直す
+      if(_syncTimer){clearTimeout(_syncTimer);_syncTimer=null;await CS.push(Date.now());}
+      await CS._q;
+      // 同じ版への再読み込みは1回だけ（無限ループ防止）
+      if(sessionStorage.getItem("bn_reload")===String(latest))return;
+      sessionStorage.setItem("bn_reload",String(latest));
+      location.replace(location.pathname+"?r="+Date.now());
+    }
+  }catch(e){}
+}
 function render(){renderHeader();renderTabs();renderContent();}
 function refreshFromStorage(){
   const nk=todayKey();if(nk!==dk){dk=nk;S.selectedDate=null;S.timing=autoTiming();}
@@ -527,8 +551,8 @@ function refreshFromStorage(){
   renderContent();renderHeader();
   if(S.syncKey||LS.load("bn_synckey"))CS.importFromGist().then(()=>{renderContent();renderHeader();}).catch(()=>{});
 }
-window.addEventListener("pageshow",refreshFromStorage);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFromStorage();});
+window.addEventListener("pageshow",e=>{refreshFromStorage();if(e.persisted)checkUpdate();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshFromStorage();checkUpdate();}});
 
 function latestBody(){
   const ks=Object.keys(S.days).sort().reverse();
@@ -537,7 +561,7 @@ function latestBody(){
 }
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v41";
+  document.getElementById("hDate").textContent=dk+" ・v"+APP_VER;
   const lb=latestBody();const b=bmi(S.profile.height,lb.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
