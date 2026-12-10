@@ -446,6 +446,8 @@ function mutDay(k,fn){
   LS.save("bn_days",S.days);
   scheduleSync();
 }
+const DEF_TARGET={kcal:1502,p:87,f:42,c:195};
+function targets(){const t=S.profile.targets||{};return{kcal:+t.kcal||DEF_TARGET.kcal,p:+t.p||DEF_TARGET.p,f:+t.f||DEF_TARGET.f,c:+t.c||DEF_TARGET.c};}
 function totals(meals){const t={calories:0,protein:0,fat:0,carb:0};(meals||[]).forEach(m=>{t.calories+=+m.calories||0;t.protein+=+m.protein||0;t.fat+=+m.fat||0;t.carb+=+m.carb||0;});return{calories:Math.round(t.calories),protein:r1(t.protein),fat:r1(t.fat),carb:r1(t.carb)};}
 
 // ── 食事の基本単位（1個分）と個数 ──
@@ -530,7 +532,7 @@ function latestBody(){
 }
 
 function renderHeader(){
-  document.getElementById("hDate").textContent=dk+" ・v37";
+  document.getElementById("hDate").textContent=dk+" ・v38";
   const lb=latestBody();const b=bmi(S.profile.height,lb.weight);
   const hb=document.getElementById("hBmi");
   if(b){hb.textContent="BMI "+b;hb.style.display="inline";}else hb.style.display="none";
@@ -560,15 +562,7 @@ function tabToday(){
   return `
 ${S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}<button onclick="undoAdd()">取り消す</button></div>`:""}
 ${dateSelector()}
-<div class="card co">
-  <div class="lbl">${isToday?"今日":k}の合計</div>
-  <div class="tot">
-    <div><b style="color:#FF9A3C">${t.calories}</b><span>kcal</span></div>
-    <div><b style="color:#2E9E44">${t.protein}</b><span>P g</span></div>
-    <div><b style="color:#E67E22">${t.fat}</b><span>F g</span></div>
-    <div><b style="color:#4D96FF">${t.carb}</b><span>C g</span></div>
-  </div>
-</div>
+${remainCard(t,isToday?"今日":k)}
 <div class="card cl">
   <div class="lbl">＋ 食べたものを追加</div>
   <div class="timr">${TIMINGS.map(x=>`<button class="timb${S.timing===x?" on":""}" onclick="setTiming('${x}')">${x}</button>`).join("")}</div>
@@ -593,6 +587,21 @@ ${dateSelector()}
   ${td.meals.length?td.meals.map((m,i)=>mealHTML(m,i,k)).join(""):`<div style="font-size:12px;color:#aaa;text-align:center;padding:10px">まだ記録がありません</div>`}
 </div>`;
 }
+function remainCard(t,label){
+  const T=targets();const rem=T.kcal-t.calories;
+  const bar=(lb,cur,tgt,cl)=>{const pct=Math.min(Math.round(cur/tgt*100),100);const left=r1(tgt-cur);
+    return `<div class="pfci" style="background:${cl}14"><div style="font-size:10px;color:${cl};font-weight:700">${lb}</div>
+    <div style="font-size:14px;font-weight:900;color:${cl}">${cur}<span style="font-size:9px">/${tgt}g</span></div>
+    <div style="background:#eee;border-radius:4px;height:5px;margin:3px 0"><div style="background:${cl};width:${pct}%;height:5px;border-radius:4px"></div></div>
+    <div style="font-size:10px;color:${left>=0?cl:"#FF6B6B"}">${left>=0?"あと"+left+"g":r1(-left)+"g超"}</div></div>`;};
+  return `<div class="card" style="background:linear-gradient(135deg,#FFF7E6,#FFEFD5);border:2px solid #FF9A3C">
+  <div class="lbl" style="color:#E67E22">${label}の残り（目標 ${T.kcal}kcal）</div>
+  <div style="font-size:26px;font-weight:900;color:${rem>=0?"#2D2D2D":"#FF6B6B"};margin-bottom:2px">${rem>=0?`あと ${rem} kcal`:`${-rem} kcal オーバー`}</div>
+  <div style="font-size:11px;color:#888;margin-bottom:10px">食べた量 ${t.calories} kcal</div>
+  <div class="pfcr">${bar("🥩 P",t.protein,T.p,"#2E9E44")}${bar("🧈 F",t.fat,T.f,"#E67E22")}${bar("🍚 C",t.carb,T.c,"#4D96FF")}</div>
+</div>`;
+}
+function setTarget(k,v){S.profile.targets={...(S.profile.targets||{}),[k]:v};LS.save("bn_profile",S.profile);scheduleSync();}
 function searchHTML(){
   const res=searchFoods(S.q);S._res=res;
   if(!S.q)return "";
@@ -731,6 +740,13 @@ function tabSettings(){
 <div style="font-size:12px;color:#888;margin-bottom:10px;line-height:1.7">全日の体重・体脂肪・摂取kcal・PFC・消費kcal・食事名をコピーします。ClaudeやSableに貼って分析に使えます（トークンやキーは含みません）。</div>
 <button class="btn fw" style="background:#6BCB77" onclick="copySummary()">📋 コピーする</button>
 ${S.copied?`<div style="margin-top:8px;font-size:12px;color:#6BCB77;text-align:center">✅ コピーしました。貼り付けて送ってください</div>`:""}
+</div>
+<div class="card co"><div class="lbl">1日の目標</div>
+  <div class="tc">
+    ${[["カロリー(kcal)","kcal"],["タンパク質 P(g)","p"],["脂質 F(g)","f"],["炭水化物 C(g)","c"]].map(([lb,k])=>`
+    <div><div style="font-size:10px;color:#888;margin-bottom:3px">${lb}</div><input class="inp" type="number" inputmode="decimal" value="${targets()[k]}" onchange="setTarget('${k}',this.value)"></div>`).join("")}
+  </div>
+  <div style="font-size:11px;color:#aaa;margin-top:8px">初期値：1,502kcal・P87g・F42g・C195g</div>
 </div>
 <div class="card cp"><div class="lbl">プロフィール</div>
   <div class="tc">
