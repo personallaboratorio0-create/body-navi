@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=44;// 画面表記の版。更新時はここだけ変える
+const APP_VER=45;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -307,6 +307,7 @@ const bmi=(h,w)=>h&&w?+(w/(h/100)**2).toFixed(1):null;
 const bmiL=b=>+b<18.5?"低体重":+b<25?"標準":+b<30?"過体重":"肥満";
 const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const FOOD_DB=[
+{n:"ご飯100g",u:"100g",g:100,k:156,p:2.5,f:0.3,c:37.1,keys:[]},
 {n:"ご飯",u:"茶碗1杯",g:150,k:234,p:3.8,f:0.5,c:55.7,keys:["ごはん","白米","ライス","ごはん"]},
 {n:"玄米ご飯",u:"茶碗1杯",g:150,k:248,p:4.2,f:1.5,c:51,keys:["玄米"]},
 {n:"おかゆ",u:"茶碗1杯",g:200,k:142,p:2.4,f:0.2,c:30,keys:["粥"]},
@@ -390,7 +391,7 @@ const FOOD_DB=[
 {n:"唐揚げ",u:"1個",g:30,k:85,p:4.5,f:5.5,c:3.5,keys:["からあげ","から揚げ"]},
 {n:"エビフライ",u:"1尾",g:35,k:90,p:4,f:6,c:5,keys:[]},
 {n:"牡蠣フライ",u:"1個",g:30,k:70,p:2.5,f:4,c:6,keys:["カキフライ"]},
-{n:"サンマフライ",u:"1尾",g:130,k:380,p:20,f:28,c:10,keys:[]},{n:"アジフライ",u:"1枚",g:100,k:210,p:13,f:14,c:8,keys:[]},{n:"白身魚フライ",u:"1枚",g:90,k:200,p:12,f:13,c:9,keys:["白身フライ"]},{n:"手羽元",u:"1本",g:70,k:90,p:9,f:5.5,c:0,keys:[]},{n:"がんもどき",u:"1個",g:50,k:85,p:4,f:5,c:4,keys:["がんも"]},{n:"小松菜",u:"1皿",g:150,k:30,p:3,f:0.5,c:4,keys:[]},{n:"きのこ",u:"1皿",g:50,k:10,p:1,f:0,c:2,keys:["しいたけ","しめじ","まいたけ"]},{n:"さつまいも麺",u:"1人前",g:150,k:170,p:1,f:0,c:41,keys:[]},{n:"からあげクン",u:"1箱",g:100,k:230,p:11,f:13,c:9,keys:["からあげクンレッド","からあげクン レッド"]},{n:"ハニーバターアーモンド",u:"1袋",g:35,k:202,p:4,f:13,c:17,keys:["HBAF","バフ"]},{n:"肉豆腐",u:"1皿",g:250,k:280,p:20,f:14,c:12,keys:[]},{n:"大根",u:"1切れ",g:50,k:10,p:0.3,f:0,c:2,keys:[]},{n:"さつま揚げ",u:"1枚",g:50,k:95,p:5,f:4,c:9,keys:[]},{n:"巾着",u:"1個",g:80,k:120,p:9,f:6,c:4,keys:["きんちゃく"]},{n:"海鮮巻き",u:"1切れ",g:60,k:75,p:2.5,f:1,c:13,keys:["海鮮巻","巻き寿司"]},{n:"ビール",u:"1缶",g:350,k:147,p:1,f:0,c:11,keys:["バドワイザー","生ビール"]},{n:"大麦蒸しパン",u:"1個",g:25,k:40,p:1,f:0.5,c:7,keys:["バーリーマックス","蒸しパン","大麦パン"]},{n:"ヤングコーン",u:"1本",g:10,k:3,p:0.3,f:0,c:0.6,keys:[]},{n:"こんにゃく",u:"1個",g:40,k:3,p:0,f:0,c:1,keys:[]},{n:"フランスパン",u:"1切れ",g:30,k:85,p:2.8,f:1,c:17,keys:["バゲット","バタール"]},{n:"ソイミートキーマカレー",u:"1皿",g:600,k:807,p:24,f:33,c:102,keys:["ソイミートカレー","キーマカレー","ソイミートカツカレー"]},
+{n:"サンマフライ",u:"1尾",g:130,k:380,p:20,f:28,c:10,keys:[]},{n:"アジフライ",u:"1枚",g:100,k:210,p:13,f:14,c:8,keys:[]},{n:"白身魚フライ",u:"1枚",g:90,k:200,p:12,f:13,c:9,keys:["白身フライ"]},{n:"手羽元",u:"1本",g:70,k:90,p:9,f:5.5,c:0,keys:[]},{n:"がんもどき",u:"1個",g:50,k:85,p:4,f:5,c:4,keys:["がんも"]},{n:"小松菜",u:"1皿",g:150,k:30,p:3,f:0.5,c:4,keys:[]},{n:"きのこ",u:"1皿",g:50,k:10,p:1,f:0,c:2,keys:["しいたけ","しめじ","まいたけ"]},{n:"さつまいも麺",u:"1人前",g:150,k:170,p:1,f:0,c:41,keys:[]},{n:"からあげクン",u:"1箱",g:100,k:230,p:11,f:13,c:9,keys:["からあげクンレッド","からあげクン レッド"]},{n:"ハニーバターアーモンド",u:"1袋",g:35,k:202,p:4,f:13,c:17,keys:["HBAF","バフ"]},{n:"肉豆腐",u:"1皿",g:250,k:280,p:20,f:14,c:12,keys:[]},{n:"大根",u:"1切れ",g:50,k:10,p:0.3,f:0,c:2,keys:[]},{n:"さつま揚げ",u:"1枚",g:50,k:95,p:5,f:4,c:9,keys:[]},{n:"巾着",u:"1個",g:80,k:120,p:9,f:6,c:4,keys:["きんちゃく"]},{n:"海鮮巻き",u:"1切れ",g:60,k:75,p:2.5,f:1,c:13,keys:["海鮮巻","巻き寿司"]},{n:"ビール",u:"350ml(1缶)",g:350,k:140,p:1.1,f:0,c:10.9,keys:["バドワイザー","生ビール","缶ビール"]},{n:"大麦蒸しパン",u:"1個",g:25,k:40,p:1,f:0.5,c:7,keys:["バーリーマックス","蒸しパン","大麦パン"]},{n:"ヤングコーン",u:"1本",g:10,k:3,p:0.3,f:0,c:0.6,keys:[]},{n:"こんにゃく",u:"1個",g:40,k:3,p:0,f:0,c:1,keys:[]},{n:"フランスパン",u:"1切れ",g:30,k:85,p:2.8,f:1,c:17,keys:["バゲット","バタール"]},{n:"ソイミートキーマカレー",u:"1皿",g:600,k:807,p:24,f:33,c:102,keys:["ソイミートカレー","キーマカレー","ソイミートカツカレー"]},
 {n:"とんかつ",u:"1枚",g:150,k:420,p:22,f:28,c:15,keys:["トンカツ"]},
 {n:"みかん",u:"1個",g:100,k:39,p:0.7,f:0.1,c:9.8,keys:["ミカン"]},
 {n:"りんご",u:"1個",g:250,k:135,p:0.3,f:0.2,c:36,keys:["リンゴ"]},
@@ -415,12 +416,11 @@ const FOOD_DB=[
 {n:"水",u:"1杯",g:200,k:0,p:0,f:0,c:0,keys:["ミネラルウォーター","白湯"]},
 {n:"炭酸水",u:"1杯",g:200,k:0,p:0,f:0,c:0,keys:[]},
 {n:"オレンジジュース",u:"コップ1杯",g:200,k:84,p:1.4,f:0.4,c:21,keys:["ジュース"]},
-{n:"コーラ",u:"1缶",g:350,k:158,p:0,f:0,c:39,keys:["炭酸"]},
+{n:"コーラ",u:"350ml(1缶)",g:350,k:158,p:0,f:0,c:39,keys:["炭酸"]},
 {n:"スポーツドリンク",u:"1本",g:500,k:105,p:0,f:0,c:26,keys:["ポカリ","アクエリアス"]},
-{n:"ビール",u:"1缶",g:350,k:140,p:1,f:0,c:10.9,keys:[]},
 {n:"ワイン",u:"グラス1杯",g:120,k:88,p:0.1,f:0,c:1.8,keys:[]},
 {n:"日本酒",u:"1合",g:180,k:185,p:0.7,f:0,c:8.8,keys:[]},
-{n:"ハイボール",u:"1缶",g:350,k:175,p:0,f:0,c:0.5,keys:[]},
+{n:"ハイボール",u:"350ml(1缶)",g:350,k:175,p:0,f:0,c:0.5,keys:[]},
 {n:"ポテトチップス",u:"1袋",g:60,k:330,p:2.8,f:20,c:33,keys:["ポテチ"]},
 {n:"チョコレート",u:"1枚",g:50,k:279,p:3.5,f:16,c:28,keys:["チョコ"]},
 {n:"アイスクリーム",u:"1個",g:100,k:180,p:3,f:8,c:24,keys:["アイス"]},
@@ -466,22 +466,31 @@ function stripQty(name){return String(name||"").replace(/\s*×[\d.]+$/,"").trim(
 function frequentFoods(n){
   const cut=new Date();cut.setDate(cut.getDate()-30);
   const ck=`${cut.getFullYear()}-${String(cut.getMonth()+1).padStart(2,"0")}-${String(cut.getDate()).padStart(2,"0")}`;
+  // 直近30日で「2日以上」食べたものだけ（1回だけの外食などは出さない）
   const cnt={},last={};
-  Object.keys(S.days).sort().forEach(k=>{if(k<ck)return;(S.days[k].meals||[]).forEach(m=>{const nm=stripQty(m.name);if(!nm)return;cnt[nm]=(cnt[nm]||0)+1;last[nm]=m;});});
-  return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,n).map(nm=>({name:nm,base:baseOf(last[nm]),unit:last[nm].unit||""}));
+  Object.keys(S.days).sort().forEach(k=>{if(k<ck)return;const seen=new Set();(S.days[k].meals||[]).forEach(m=>{const f=findDB(stripQty(m.name));if(!f||!SIMPLE.has(f.n))return;const nm=f.n;if(seen.has(nm))return;seen.add(nm);cnt[nm]=(cnt[nm]||0)+1;});});
+  // 料理名（メニュー）は除き、食品データにある単品だけ。量は食品データの値を使う
+  return Object.keys(cnt).filter(nm=>cnt[nm]>=2).sort((a,b)=>cnt[b]-cnt[a])
+    .map(nm=>FOOD_DB.find(f=>f.n===nm)).slice(0,n).map(dbChip);
 }
+// ひらがな・カタカナ・全角半角・空白の違いを同じものとして扱う（みかん＝ミカン）
+function norm(x){return String(x||"").normalize("NFKC").replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/\s+/g,"").toLowerCase();}
+function findDB(name){const k=norm(name);return FOOD_DB.find(f=>norm(f.n)===k||(f.keys||[]).some(x=>norm(x)===k));}
+// 「よく食べるもの」に出す単品食材（料理・揚げ物・お菓子・定食などは出さない）
+const SIMPLE=new Set(["ご飯100g","ご飯","玄米ご飯","おかゆ","食パン","ロールパン","餅","おにぎり","うどん","そば","そうめん","納豆","明太納豆","豆腐（木綿）","豆腐（絹）","厚揚げ","卵","鶏むね肉","鶏もも肉","ささみ","豚ロース","牛こま肉","鮭","鯖","さんま","ツナ缶","さば缶","ハム","ソーセージ","サラダチキン","ちくわ","プロテイン","牛乳","豆乳","ヨーグルト","チーズ","味噌汁","白菜","小松菜","きのこ","大根","ヤングコーン","こんにゃく","みかん","りんご","バナナ","いちご","ぶどう","梨","桃","スイカ","アボカド","コーヒー","緑茶","麦茶","紅茶","黒豆茶","ほうじ茶"]);
+function dbChip(f){return{name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.n.includes(f.u)?"":f.u};}
 // 検索：食品データ＋過去に登録したもの
 function searchFoods(q){
-  q=String(q||"").trim();if(!q)return[];
+  q=norm(q);if(!q)return[];
   const out=[],seen=new Set();
   Object.keys(S.days).sort().reverse().forEach(k=>(S.days[k].meals||[]).forEach(m=>{
-    const nm=stripQty(m.name);if(!nm||seen.has(nm)||!nm.includes(q))return;
-    seen.add(nm);out.push({name:nm,base:baseOf(m),unit:m.unit||"",src:"履歴"});
+    const nm=stripQty(m.name);const nn=norm(nm);if(!nn||seen.has(nn)||!nn.includes(q))return;
+    seen.add(nn);out.push({name:nm,base:baseOf(m),unit:m.unit||"",src:"履歴"});
   }));
   FOOD_DB.forEach(f=>{
-    if(seen.has(f.n))return;
-    if(![f.n,...(f.keys||[])].some(x=>x&&(x.includes(q)||q.includes(x))))return;
-    seen.add(f.n);out.push({name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.u,src:"DB"});
+    if(seen.has(norm(f.n)))return;
+    if(![f.n,...(f.keys||[])].some(x=>{const nx=norm(x);return nx&&(nx.includes(q)||q.includes(nx));}))return;
+    seen.add(norm(f.n));out.push({name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.u,src:"DB"});
   });
   return out.slice(0,12);
 }
@@ -587,12 +596,13 @@ function tabToday(){
   const isToday=k===dk;
   const hidden=new Set(S.profile.hiddenChips||[]);
   const freq=frequentFoods(20).filter(c=>!hidden.has(c.name)).slice(0,8);
-  const defs=["みかん","卵","納豆","ご飯","味噌汁","バナナ","ヨーグルト","牛乳"].filter(n=>!hidden.has(n)).map(n=>{const f=FOOD_DB.find(x=>x.n===n);return f?{name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.u}:null;}).filter(Boolean);
+  const defs=["ご飯100g","卵","納豆","みかん","バナナ","ヨーグルト","牛乳","味噌汁","鶏むね肉"].filter(n=>!hidden.has(n)).map(n=>FOOD_DB.find(x=>x.n===n)).filter(Boolean).map(dbChip);
   const chips=[...freq,...defs.filter(d=>!freq.some(f=>f.name===d.name))].slice(0,8);
   S._chips=chips;
   return `
 ${dateSelector()}
 ${tokenWarn()}${remainCard(t,isToday?"今日":k)}
+${burnCard(td,isToday)}
 <button class="btn fw" style="background:linear-gradient(135deg,#6BCB77,#4D96FF);margin-bottom:12px" onclick="sendToSable()">📤 Sableに送る（コーチ用まとめ）</button>
 <div class="card cl">
   <div class="lbl">＋ 食べたものを追加</div>
@@ -601,7 +611,7 @@ ${tokenWarn()}${remainCard(t,isToday?"今日":k)}
     <span style="font-size:10px;color:#888">${S.chipEdit?"×を押すと一覧から外れます（記録は消えません）":"よく食べるもの（タップで追加）"}</span>
     <button class="lnk" style="margin:0" onclick="S.chipEdit=!S.chipEdit;renderContent()">${S.chipEdit?"完了":"並びを整理"}</button>
   </div>
-  <div class="chips">${chips.map((c,i)=>S.chipEdit?`<button class="chip" style="border-color:#FF6B6B;background:#FFF5F5;color:#FF6B6B" onclick="hideChip(${JSON.stringify(c.name).replace(/"/g,"&quot;")})">${esc(c.name)}<span class="chipx">×</span></button>`:`<button class="chip" onclick="addChip(${i})">${esc(c.name)}</button>`).join("")}</div>
+  <div class="chips">${chips.map((c,i)=>S.chipEdit?`<button class="chip" style="border-color:#FF6B6B;background:#FFF5F5;color:#FF6B6B" onclick="hideChip(${JSON.stringify(c.name).replace(/"/g,"&quot;")})">${esc(c.name)}<span class="chipx">×</span></button>`:`<button class="chip" onclick="addChip(${i})">${esc(c.name)}${c.unit?`<span style="font-weight:400;font-size:11px"> ${esc(c.unit)}</span>`:""}</button>`).join("")}</div>
   <input class="inp" id="iQ" value="${esc(S.q||"")}" placeholder="🔍 食べ物の名前で探す（例：みかん）" oninput="onSearch(this.value)" autocomplete="off">
   <div id="sres">${searchHTML()}</div>
   <button class="lnk" onclick="S.manualOpen=!S.manualOpen;renderContent()">${S.manualOpen?"▲ 手入力を閉じる":"✏️ 見つからない時は手入力"}</button>
@@ -633,6 +643,22 @@ function remainCard(t,label){
   <div style="font-size:26px;font-weight:900;color:${rem>=0?"#2D2D2D":"#FF6B6B"};margin-bottom:2px">${rem>=0?`あと ${rem} kcal`:`${-rem} kcal オーバー`}</div>
   <div style="font-size:11px;color:#888;margin-bottom:10px">食べた量 ${t.calories} kcal</div>
   <div class="pfcr">${bar("🥩 P",t.protein,T.p,"#2E9E44")}${bar("🧈 F",t.fat,T.f,"#E67E22")}${bar("🍚 C",t.carb,T.c,"#4D96FF")}</div>
+</div>`;
+}
+// 消費カロリー（燃焼）：ウォッチのアクティブkcal＋手入力の運動。基礎代謝込みの目安も出す
+function burnCard(td,isToday){
+  const act=+td.activeKcal||0;const exk=(td.exercises||[]).reduce((a,e)=>a+(+e.calories||0),0);
+  const burn=act+exk;const bmr=bmrKatch();
+  const at=td.activeKcalAt?new Date(td.activeKcalAt).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"}):"";
+  return `<div class="card" style="border-left:4px solid #FF5722">
+  <div class="lbl">🔥 ${isToday?"今日":""}燃やしたカロリー</div>
+  ${burn?`<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+    <div style="font-size:26px;font-weight:900;color:#FF5722">${burn} kcal</div>
+    <div style="font-size:11px;color:#888">活動分（ウォッチ${act?` ${act}`:" 0"}${exk?`＋運動 ${exk}`:""}）${at?`・${at}時点`:""}</div>
+  </div>
+  ${bmr?`<div style="font-size:12px;color:#555;margin-top:4px">基礎代謝も含めた1日の目安：約 ${bmr+burn} kcal（基礎代謝 約${bmr}）</div>`:""}
+  ${isToday?`<div style="font-size:10px;color:#aaa;margin-top:4px">朝のショートカットをもう一度押すと、その時点の値に更新されます</div>`:""}`
+  :`<div style="font-size:12px;color:#888;line-height:1.7">${isToday?"まだ取り込まれていません。朝のショートカットを押すと、Apple Watchの消費kcalが入ります。":"この日の記録はありません"}</div>`}
 </div>`;
 }
 function setTarget(k,v){S.profile.targets={...(S.profile.targets||{}),[k]:v};LS.save("bn_profile",S.profile);scheduleSync();}
@@ -949,6 +975,7 @@ function mealHTML(m,i,k){
         <input class="inp" type="number" inputmode="decimal" id="emF" value="${m.fat||0}" placeholder="F(g)" style="flex:1">
         <input class="inp" type="number" inputmode="decimal" id="emCb" value="${m.carb||0}" placeholder="C(g)" style="flex:1">
       </div>
+      ${(()=>{const f=findDB(stripQty(m.name));return f?`<button onclick="applyDB('${k}',${i})" style="padding:8px;border-radius:8px;border:1.5px solid #FF9A3C;background:#FFF7E6;color:#E67E22;font-size:12px;font-weight:700;cursor:pointer">📖 食品データの値にする（${esc(f.u)}：${f.k}kcal P${f.p} F${f.f} C${f.c}）</button>`:"";})()}
       <div style="display:flex;gap:6px">
         <button onclick="saveMealEdit('${k}',${i})" style="flex:2;padding:8px;border-radius:8px;border:none;background:#6BCB77;color:#fff;font-size:13px;font-weight:700;cursor:pointer">保存</button>
         <button onclick="S.editMeal=null;renderContent()" style="flex:1;padding:8px;border-radius:8px;border:1.5px solid #F0E8DC;background:#fff;color:#888;font-size:13px;cursor:pointer">キャンセル</button>
@@ -961,9 +988,10 @@ function mealHTML(m,i,k){
 <div style="flex:1;min-width:0" onclick="S.editMeal={k:'${k}',i:${i}};renderContent()">
   <div style="display:flex;align-items:center;gap:5px;margin-bottom:1px">
     ${m.timing?`<span class="tag">${esc(m.timing)}</span>`:""}
-    <span style="font-size:13px;font-weight:600;word-break:break-all;white-space:normal;line-height:1.4">${esc(stripQty(m.name))}${q!==1?` <span style="color:#FF6B6B">×${q}</span>`:""}</span>
+    <span style="font-size:13px;font-weight:600;word-break:break-all;white-space:normal;line-height:1.4">${esc(stripQty(m.name))}${m.unit&&!String(m.name).includes(m.unit)?`<span style="font-size:10px;color:#888;font-weight:400"> ${esc(m.unit)}</span>`:""}${q!==1?` <span style="color:#FF6B6B">×${q}</span>`:""}</span>
   </div>
   <div style="font-size:10px;color:#888">${m.calories}kcal　P${r1(m.protein)} F${r1(m.fat)} C${r1(m.carb)}</div>
+  ${q!==1?(()=>{const b=baseOf(m);return `<div style="font-size:10px;color:#aaa">1つあたり ${Math.round(b.calories)}kcal　P${r1(b.protein)} F${r1(b.fat)} C${r1(b.carb)}</div>`;})():""}
 </div>
 <div class="qty">
   <button onclick="changeQty('${k}',${i},-0.5)">−</button>
@@ -1002,6 +1030,12 @@ function saveMealEdit(k,i){
     return{...d,meals};
   });
   S.editMeal=null;renderContent();
+}
+function applyDB(k,i){
+  const m=getDay(k).meals[i];const f=m&&findDB(stripQty(m.name));if(!f)return;
+  const prev=[...getDay(k).meals];
+  mutDay(k,d=>{const meals=[...d.meals];meals[i]={...meals[i],name:f.n,unit:f.n.includes(f.u)?"":f.u,...withQty({calories:f.k,protein:f.p,fat:f.f,carb:f.c},+meals[i].qty||1)};return{...d,meals};});
+  S.editMeal=null;showToast(`${f.n} を食品データの値（${f.u}）にしました`,k,prev);
 }
 function delExHist(k,i){mutDay(k,d=>({...d,exercises:d.exercises.filter((_,j)=>j!==i)}));renderContent();}
 
