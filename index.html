@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=42;// 画面表記の版。更新時はここだけ変える
+const APP_VER=43;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -578,7 +578,7 @@ function renderTabs(){
 function go(i){S.tab=i;S.editMeal=null;S.q="";S.manualOpen=false;render();window.scrollTo(0,0);}
 function renderContent(){
   const el=document.getElementById("content");
-  el.innerHTML=(S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}<button onclick="undoAdd()">元に戻す</button></div>`:"")+(S.tab===0?tabToday():S.tab===1?tabRecords():S.tab===2?tabAI():tabSettings());
+  el.innerHTML=(S.toast?`<div class="toast">✅ ${esc(S.toast.msg)}${S.toast.prev?`<button onclick="undoAdd()">元に戻す</button>`:""}</div>`:"")+(S.tab===0?tabToday():S.tab===1?tabRecords():S.tab===2?tabAI():tabSettings());
   if(S.tab===2){const ca=document.getElementById("chatArea");if(ca)ca.scrollTop=ca.scrollHeight;}
 }
 
@@ -594,6 +594,7 @@ function tabToday(){
   return `
 ${dateSelector()}
 ${tokenWarn()}${remainCard(t,isToday?"今日":k)}
+<button class="btn fw" style="background:linear-gradient(135deg,#6BCB77,#4D96FF);margin-bottom:12px" onclick="sendToSable()">📤 Sableに送る（コーチ用まとめ）</button>
 <div class="card cl">
   <div class="lbl">＋ 食べたものを追加</div>
   <div class="timr">${TIMINGS.map(x=>`<button class="timb${S.timing===x?" on":""}" onclick="setTiming('${x}')">${x}</button>`).join("")}</div>
@@ -694,7 +695,9 @@ function estimateMaintenance(){
   const mt=wpts.reduce((a,p)=>a+p.t,0)/wpts.length,mw=wpts.reduce((a,p)=>a+p.w,0)/wpts.length;
   const slope=wpts.reduce((a,p)=>a+(p.t-mt)*(p.w-mw),0)/(wpts.reduce((a,p)=>a+(p.t-mt)**2,0)||1);// kg/日
   const tdee=Math.round(avg-slope*7200);
-  return{ok:true,days:intake.length,wdays:wpts.length,avg:Math.round(avg),weekly:r1(slope*7),tdee};
+  // 推定が基礎代謝より低いのは記録漏れの可能性が高い
+  const floor=bmrKatch()||1100;
+  return{ok:true,days:intake.length,wdays:wpts.length,avg:Math.round(avg),weekly:r1(slope*7),tdee,suspect:tdee<floor};
 }
 function bmrKatch(){const lb=latestBody();const w=num(lb.weight),bf=num(lb.bodyFat);if(!w||!bf)return null;return Math.round(370+21.6*w*(1-bf/100));}
 function tokenWarn(){
@@ -703,6 +706,41 @@ function tokenWarn(){
   if(!S.syncKey||left>14)return "";
   return `<div class="card" style="border:2px solid #FF6B6B;background:#FFF0F0"><div style="font-size:13px;font-weight:800;color:#FF6B6B;margin-bottom:6px">⚠️ 同期トークンの期限まであと${Math.max(left,0)}日（${ex}）</div>
   <div style="font-size:12px;color:#555;line-height:1.8">① <a href="https://github.com/settings/tokens" target="_blank" style="color:#4D96FF">GitHubのトークン一覧</a>を開く<br>② BODY Navi のトークン →「Regenerate token」→ 期限を選んで再発行<br>③ 表示された ghp_… をコピー → 設定タブのトークン欄に貼る →「今すぐ同期」</div></div>`;
+}
+
+// ── Sable（コーチ）へ渡すまとめ ──
+function dayLine(k){
+  const d=S.days[k]||{};const t=totals(d.meals);const pf=t.calories?Math.round(t.fat*9/t.calories*100):0;
+  const ex=(d.exercises||[]).map(e=>`${e.type}${e.minutes?e.minutes+"分":""}`).join("・");
+  const meals=(d.meals||[]).map(m=>`${m.timing||""}:${stripQty(m.name)}${(+m.qty||1)!==1?"×"+m.qty:""} ${m.calories}kcal F${r1(m.fat)}`).join(" / ");
+  return `${k.slice(5)}${k===dk?"(途中)":""} 摂取${t.calories}kcal P${t.protein} F${t.fat}(脂質${pf}%) C${t.carb}`+
+    `${d.weight?` 体重${d.weight}`:""}${d.bodyFat?` 体脂肪${d.bodyFat}%`:""}${d.activeKcal?` 消費(ウォッチ)${d.activeKcal}`:""}${ex?` 運動:${ex}`:""}`+
+    `\n  ${meals||"食事記録なし"}`;
+}
+function buildCoachSummary(){
+  const T=targets();const lb=latestBody();const b=bmi(S.profile.height,lb.weight);const e=estimateMaintenance();const bmr=bmrKatch();
+  const now=new Date();const ks=[];
+  for(let i=0;i<28;i++){const x=new Date(now);x.setDate(x.getDate()-i);ks.push(`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`);}
+  const past=ks.slice(1).filter(k=>S.days[k]&&totals(S.days[k].meals).calories>0);
+  const avg=f=>past.length?r1(past.reduce((a,k)=>a+totals(S.days[k].meals)[f],0)/past.length):0;
+  const aK=Math.round(avg("calories")),aF=avg("fat");
+  const act=ks.slice(1).map(k=>+(S.days[k]||{}).activeKcal||0).filter(v=>v>0);
+  const last7=ks.slice(0,7).reverse().filter(k=>S.days[k]&&!isEmptyDay(S.days[k]));
+  return [`【BODY Navi → Sable】${dk} ${nowTime()} 送信（v${APP_VER}）`,
+    `目標：${T.kcal}kcal・P${T.p}g・F${T.f}g・C${T.c}g`,
+    `体：体重${lb.weight||"?"}kg${lb.wDate?`(${lb.wDate.slice(5)})`:""} 体脂肪${lb.bodyFat||"?"}% BMI${b||"?"} 身長${S.profile.height||"?"}cm`,
+    `推定：${e.ok?`消費 約${e.tdee}kcal/日（食事記録${e.days}日・体重${e.wdays}日、体重 週${e.weekly}kg）${e.suspect?"※基礎代謝未満＝記録漏れの可能性大、参考外":""}`:`消費は記録不足で未推定（あと食事${e.need}日・体重${e.needW}日）`}${bmr?` 基礎代謝 約${bmr}kcal`:""}`,
+    `直近28日（今日を除く・記録${past.length}日）平均：摂取${aK}kcal P${avg("protein")} F${aF}(脂質${aK?Math.round(aF*9/aK*100):0}%) C${avg("carb")}${act.length?` 消費(ウォッチ)${Math.round(act.reduce((a,b)=>a+b,0)/act.length)}kcal`:""}`,
+    `直近7日：`,...last7.map(dayLine)].join("\n");
+}
+async function sendToSable(){
+  const text=buildCoachSummary();
+  if(navigator.share){
+    try{await navigator.share({text});return;}catch(e){if(e&&e.name==="AbortError")return;}
+  }
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
+  showToast("コピーしました。Sableに貼り付けてください",null,null);
 }
 
 // ── 記録 ──
@@ -728,6 +766,7 @@ function maintCard(){
   return `<div class="card cp"><div class="lbl">あなたの消費カロリー（推定）</div>
   ${e.ok?`<div style="font-size:24px;font-weight:900;color:#C77DFF">約 ${e.tdee} kcal／日</div>
   <div style="font-size:11px;color:#888;line-height:1.7;margin:4px 0 8px">直近28日のうち食事記録${e.days}日・体重${e.wdays}日から逆算（平均摂取 ${e.avg}kcal、体重 週${e.weekly>0?"+":""}${e.weekly}kg）</div>
+  ${e.suspect?`<div style="font-size:12px;color:#FF6B6B;font-weight:700;margin-bottom:6px">⚠️ 基礎代謝より低く出ています。記録していない食事がある可能性が高く、この数字は参考になりません</div>`:""}
   <div style="font-size:13px;font-weight:700;color:#2D2D2D">目標 ${T.kcal}kcal を守ると：週 約${r1(Math.abs((e.tdee-T.kcal)*7/7200))}kg ${e.tdee>=T.kcal?"減る":"増える"}ペース</div>`
   :`<div style="font-size:12px;color:#888;line-height:1.7">記録がたまると、食べた量と体重の変化から「実際に1日どれだけ使っているか」を計算します。<br>あと 食事${e.need}日・体重${e.needW}日分（直近28日内）</div>`}
   ${bmr?`<div style="font-size:12px;color:#555;margin-top:8px;padding-top:8px;border-top:1px solid #F0E8DC">基礎代謝（体重と体脂肪率から推定）：約 ${bmr} kcal</div>`:""}
