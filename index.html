@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=52;// 画面表記の版。更新時はここだけ変える
+const APP_VER=53;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -141,8 +141,8 @@ const CS={
   _parse(){
     const raw=S.syncKey||LS.load("bn_synckey")||"";
     const idx=raw.indexOf(":");
-    if(idx<0)return{token:raw,gistId:""};
-    return{token:raw.slice(0,idx),gistId:raw.slice(idx+1)};
+    if(idx<0)return{token:cleanToken(raw),gistId:""};
+    return{token:cleanToken(raw.slice(0,idx)),gistId:raw.slice(idx+1).trim()};
   },
   _headers(token){return{"Authorization":"token "+token,"Content-Type":"application/json","Accept":"application/vnd.github.v3+json"};},
   async pull(){
@@ -165,11 +165,11 @@ const CS={
     // トークンのアカウントの既存Gistから「BODY Navi sync data」を探す
     try{
       const r=await fetch("https://api.github.com/gists?per_page=100",{headers:this._headers(token),cache:"no-store"});
-      if(!r.ok)return null;
+      if(!r.ok)return false;// 読めない（トークン不正など）→ 新規作成もしない
       const list=await r.json();
       const found=list.find(g=>g.description==="BODY Navi sync data"&&g.files?.["bodynavi.json"]);
       return found?found.id:null;
-    }catch(e){console.warn("gist search failed",e);return null;}
+    }catch(e){console.warn("gist search failed",e);return false;}
   },
   push(updatedAt){
     // 同時に複数のpushが走らないよう直列化
@@ -198,6 +198,7 @@ const CS={
       if(!newGistId){
         // GistIDなし → 既存Gistを検索してから決める
         newGistId=await this.findExistingGist(token);
+        if(newGistId===false){S.syncStatus="❌";renderHeader();return;}// 検索に失敗したら新しいGistを作らない（記録が分かれるのを防ぐ）
         if(newGistId){
           // 既存Gistが見つかった → syncKeyを更新してmerge
           const newKey=token+":"+newGistId;
@@ -959,7 +960,10 @@ ${CS._parse().token?`<div style="padding:8px 12px;border-radius:10px;background:
 </div>`:`<div style="padding:8px 12px;border-radius:10px;background:#f9f9f9;font-size:12px;color:#aaa">GitHubトークンを入力してください</div>`}
 </div>`;
 }
+// 貼り付けたトークンの前後の空白・改行、「token 」「Bearer 」の前置きを取り除く
+function cleanToken(t){return String(t||"").replace(/^\s*(token|bearer)\s+/i,"").replace(/\s+/g,"");}
 function saveSyncKey(v){
+  v=cleanToken(v);
   // トークンだけ入力されたとき（:を含まない）→既存gistIdと結合
   const cur=CS._parse();
   const newKey=cur.gistId?v+":"+cur.gistId:v;
