@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=49;// 画面表記の版。更新時はここだけ変える
+const APP_VER=50;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -242,8 +242,17 @@ const CS={
       const r=await fetch(`https://api.github.com/gists/${gistId}`,{headers:this._headers(token),cache:"no-store"});
       if(!r.ok)return;
       const g=await r.json();
-      const content=String(g.files?.["import.json"]?.content||"").trim();
+      let content=String(g.files?.["import.json"]?.content||"").trim();
       if(!content)return;
+      // ショートカットが {"files":{"import.json":{"content":"…"}}} を丸ごと content に入れてしまう場合は中身を取り出す
+      for(let i=0;i<3&&content.startsWith("{");i++){
+        let j=null;try{j=JSON.parse(content);}catch(e){break;}
+        const inner=j?.files?.["import.json"]?.content??j?.content;
+        if(typeof inner==="string"){content=inner.trim();continue;}
+        break;
+      }
+      // JSONとして読めない {…} は、中のURLだけ拾う
+      if(content.startsWith("{")){let ok=false;try{JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));ok=true;}catch(e){}if(!ok)content=content.replace(/[{}"]/g," ").replace(/\b(files|import\.json|content)\s*:/g," ").trim();}
       const wroteAt=Date.parse(g.updated_at)||Date.now();
       const wd=new Date(wroteAt);
       const wroteDay=`${wd.getFullYear()}-${String(wd.getMonth()+1).padStart(2,"0")}-${String(wd.getDate()).padStart(2,"0")}`;
@@ -251,7 +260,7 @@ const CS={
       if(content.startsWith("{")){
         // kcalが「1,204.39」のようにカンマ入りで書かれてもJSONとして読めるようにする
         const j=JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));
-        body.push({date:j.date,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt});
+        body.push({date:j.date||wroteDay,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt});
       }else{
         // 空白区切りで複数のURLを書ける：ウォッチのURL（?w=…）と、Sableの食事リンク（?m=1…、URLエンコード済みでも可）
         // ショートカットの変数の後ろに入る空白（「?w=53.9 &kcal=…」）は詰めてから分割する
