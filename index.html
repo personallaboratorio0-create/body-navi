@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=50;// 画面表記の版。更新時はここだけ変える
+const APP_VER=51;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -699,7 +699,7 @@ function burnCard(td,isToday){
     <div style="font-size:11px;color:#888">活動分（ウォッチ${act?` ${act}`:" 0"}${exk?`＋運動 ${exk}`:""}）${at?`・${at}時点`:""}</div>
   </div>
   ${bmr?`<div style="font-size:12px;color:#555;margin-top:4px">基礎代謝も含めた1日の目安：約 ${bmr+burn} kcal（基礎代謝 約${bmr}）</div>`:""}
-  ${isToday?`<div style="font-size:10px;color:#aaa;margin-top:4px">最新にするには：ショートカットを押してURLをコピー → SafariのNaviタブのアドレスバーに貼り付けて開く</div>`:""}`
+  ${isToday?`<div style="font-size:10px;color:#aaa;margin-top:4px">最新にするには：ショートカットを押してこのタブに戻る</div>`:""}`
   :`${isToday&&bmr?(()=>{const n=new Date();const frac=(n.getHours()*60+n.getMinutes())/1440;const so=Math.round(bmr*frac);
       return `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><div style="font-size:26px;font-weight:900;color:#FF5722">約 ${so} kcal</div><div style="font-size:11px;color:#888">基礎代謝だけで今の時刻までに燃えた分（1日 約${bmr}kcal）</div></div>`;})():""}
     <div style="font-size:12px;color:#888;line-height:1.7;margin-top:4px">${isToday?"Apple Watchの活動分はまだ入っていません。ショートカットを押してこのタブに戻ると自動で入ります。":"この日の記録はありません"}</div>`}
@@ -947,7 +947,7 @@ ${(()=>{const li=LS.load("bn_lastimport");if(!li)return "";const t=new Date(li.a
   <input class="inp" type="password" id="iSK" value="${esc(CS._parse().token)}" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" oninput="saveSyncKey(this.value)">
 </div>
 ${CS._parse().token&&CS._parse().gistId?`<button onclick="copyForShortcut()" style="width:100%;margin-bottom:8px;padding:9px;border-radius:10px;border:1.5px solid #4D96FF;background:#fff;color:#4D96FF;font-size:12px;font-weight:700;cursor:pointer">📋 ショートカット用にコピー（ヘッダーの値）</button>
-<div style="font-size:10px;color:#888;margin-bottom:10px;word-break:break-all">書き込み先：https://api.github.com/gists/${esc(CS._parse().gistId)}</div>`:""}
+<div style="display:flex;align-items:center;gap:6px;margin-bottom:10px"><div style="flex:1;font-size:10px;color:#888;word-break:break-all">書き込み先：https://api.github.com/gists/${esc(CS._parse().gistId)}</div><button onclick="copyGistUrl()" style="flex-shrink:0;padding:5px 8px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#666;font-size:11px;cursor:pointer">📋 コピー</button></div>`:""}
 <div style="display:flex;gap:8px;margin-bottom:10px">
   <button onclick="startSync()" style="flex:2;padding:9px;border-radius:10px;border:none;background:#4D96FF;color:#fff;font-size:12px;cursor:pointer">🔄 今すぐ同期</button>
   <button onclick="if(confirm('同期をリセットしますか？'))clearSyncKey()" style="flex:1;padding:9px;border-radius:10px;border:1.5px solid #F0E8DC;background:#fff;color:#888;font-size:12px;cursor:pointer">クリア</button>
@@ -1004,6 +1004,12 @@ async function copyForShortcut(){
   const t="token "+CS._parse().token;
   try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
   showToast("コピーしました。ショートカットのAuthorizationの値に貼ってください（チャットには貼らないでください）",null,null);
+}
+async function copyGistUrl(){
+  // ショートカットの「URLの内容を取得」に入れる書き込み先（トークンは含まない）
+  const t="https://api.github.com/gists/"+CS._parse().gistId;
+  try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
+  showToast("書き込み先のURLをコピーしました",null,null);
 }
 function clearSyncKey(){S.syncKey="";try{localStorage.removeItem("bn_synckey");}catch(e){}S.syncStatus="";renderContent();}
 
