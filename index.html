@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=55;// 画面表記の版。更新時はここだけ変える
+const APP_VER=56;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -450,6 +450,7 @@ const FOOD_DB=[
 {n:"緑茶",u:"1杯",g:200,k:2,p:0.2,f:0,c:0.2,keys:["お茶","煎茶"]},
 {n:"黒豆茶",u:"1杯",g:200,k:2,p:0.2,f:0,c:0.2,keys:[]},
 {n:"麦茶",u:"1杯",g:200,k:2,p:0.2,f:0,c:0.4,keys:[]},
+{n:"ルイボスティー",u:"1杯",g:200,k:0,p:0,f:0,c:0,keys:["ルイボス","ルイボス茶"]},
 {n:"ほうじ茶",u:"1杯",g:200,k:2,p:0.2,f:0,c:0.2,keys:[]},
 {n:"ウーロン茶",u:"1杯",g:200,k:2,p:0.2,f:0,c:0.2,keys:["烏龍茶"]},
 {n:"玄米茶",u:"1杯",g:200,k:2,p:0.2,f:0,c:0.2,keys:[]},
@@ -521,7 +522,7 @@ function frequentFoods(n){
 function norm(x){return String(x||"").normalize("NFKC").replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/\s+/g,"").toLowerCase();}
 function findDB(name){const k=norm(name);return FOOD_DB.find(f=>norm(f.n)===k||(f.keys||[]).some(x=>norm(x)===k));}
 // 「よく食べるもの」に出す単品食材（料理・揚げ物・お菓子・定食などは出さない）
-const SIMPLE=new Set(["ご飯100g","ご飯","玄米ご飯","おかゆ","食パン","ロールパン","餅","おにぎり","うどん","そば","そうめん","納豆","明太納豆","豆腐（木綿）","豆腐（絹）","厚揚げ","卵","鶏むね肉","鶏もも肉","ささみ","豚ロース","牛こま肉","鮭","鯖","さんま","ツナ缶","さば缶","ハム","ソーセージ","サラダチキン","ちくわ","プロテイン","牛乳","豆乳","ヨーグルト","チーズ","味噌汁","白菜","小松菜","きのこ","大根","ヤングコーン","こんにゃく","みかん","りんご","バナナ","いちご","ぶどう","梨","桃","スイカ","アボカド","コーヒー","緑茶","麦茶","紅茶","黒豆茶","ほうじ茶"]);
+const SIMPLE=new Set(["ルイボスティー","ご飯100g","ご飯","玄米ご飯","おかゆ","食パン","ロールパン","餅","おにぎり","うどん","そば","そうめん","納豆","明太納豆","豆腐（木綿）","豆腐（絹）","厚揚げ","卵","鶏むね肉","鶏もも肉","ささみ","豚ロース","牛こま肉","鮭","鯖","さんま","ツナ缶","さば缶","ハム","ソーセージ","サラダチキン","ちくわ","プロテイン","牛乳","豆乳","ヨーグルト","チーズ","味噌汁","白菜","小松菜","きのこ","大根","ヤングコーン","こんにゃく","みかん","りんご","バナナ","いちご","ぶどう","梨","桃","スイカ","アボカド","コーヒー","緑茶","麦茶","紅茶","黒豆茶","ほうじ茶"]);
 function dbChip(f){return{name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},unit:f.n.includes(f.u)?"":f.u};}
 // 検索：食品データ＋過去に登録したもの
 function searchFoods(q){
@@ -644,7 +645,9 @@ function tabToday(){
   const hidden=new Set(S.profile.hiddenChips||[]);
   const freq=frequentFoods(20).filter(c=>!hidden.has(c.name)).slice(0,8);
   const defs=["ご飯100g","卵","納豆","みかん","バナナ","ヨーグルト","牛乳","味噌汁","鶏むね肉"].filter(n=>!hidden.has(n)).map(n=>FOOD_DB.find(x=>x.n===n)).filter(Boolean).map(dbChip);
-  const chips=[...freq,...defs.filter(d=>!freq.some(f=>f.name===d.name))].slice(0,8);
+  // いつも先頭に出すもの（本人指定）。8個の枠とは別
+  const pinned=["ルイボスティー"].filter(n=>!hidden.has(n)).map(n=>FOOD_DB.find(x=>x.n===n)).filter(Boolean).map(dbChip);
+  const chips=[...pinned,...[...freq,...defs.filter(d=>!freq.some(f=>f.name===d.name))].filter(c=>!pinned.some(p=>p.name===c.name)).slice(0,8)];
   S._chips=chips;
   return `
 ${dateSelector()}
