@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=47;// 画面表記の版。更新時はここだけ変える
+const APP_VER=48;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -245,29 +245,35 @@ const CS={
       const content=String(g.files?.["import.json"]?.content||"").trim();
       if(!content)return;
       const wroteAt=Date.parse(g.updated_at)||Date.now();
-      let imp;
+      const wd=new Date(wroteAt);
+      const wroteDay=`${wd.getFullYear()}-${String(wd.getMonth()+1).padStart(2,"0")}-${String(wd.getDate()).padStart(2,"0")}`;
+      const body=[],meals=[];
       if(content.startsWith("{")){
         // kcalが「1,204.39」のようにカンマ入りで書かれてもJSONとして読めるようにする
         const j=JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));
-        imp={date:j.date,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt};
+        body.push({date:j.date,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt});
       }else{
-        const qs=content.includes("?")?content.slice(content.indexOf("?")+1):content;
-        const q=new URLSearchParams(qs);
-        const d=new Date(wroteAt);
-        imp={date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt};
+        // 空白区切りで複数のURLを書ける：ウォッチのURL（?w=…）と、Sableの食事リンク（?m=1…、URLエンコード済みでも可）
+        content.split(/\s+/).forEach(tok=>{
+          let t=tok;if(!/[?&](w|bf|kcal|m)=/.test(t)){try{t=decodeURIComponent(t);}catch(e){}}
+          const qi=t.indexOf("?");if(qi<0)return;
+          const q=new URLSearchParams(t.slice(qi+1));
+          if(q.get("m")==="1"&&q.get("n"))meals.push(q);
+          else if(q.has("w")||q.has("kcal")||q.has("bf"))body.push({date:wroteDay,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt});
+        });
       }
-      if(imp.date===dk){
-        const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};
+      const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};let changed=false;
+      body.filter(x=>x.date===dk).forEach(imp=>{
         const w=num(imp.w);let bf=num(imp.bf);if(bf>0&&bf<1)bf=Math.round(bf*1000)/10;const kcal=Math.round(num(imp.kcal));
         if(w>0)cur.weight=String(w);
         if(bf>0)cur.bodyFat=String(bf);
         if(kcal>0&&imp.at>(cur.activeKcalAt||0)){cur.activeKcal=kcal;cur.activeKcalAt=imp.at;}
-        cur.updatedAt=Date.now();
-        S.days[dk]=cur;
         try{localStorage.setItem("bn_lastimport",JSON.stringify({at:imp.at,raw:"import.json: "+content.slice(0,250),w,bf,kcal}));}catch(e){}
-        LS.save("bn_days",S.days);
-        scheduleSync();// Gist本体にも反映
-      }
+        changed=true;
+      });
+      // 食事リンクは今日に追加（同じリンクは二度入れない）
+      if(wroteDay===dk)meals.forEach(q=>{if(addMealFromParams(cur,q))changed=true;});
+      if(changed){cur.updatedAt=Date.now();S.days[dk]=cur;LS.save("bn_days",S.days);scheduleSync();}
       // 読み終わった import.json は消す（同じ内容を二度取り込まない。次にショートカットが書けばまた作られる）
       await fetch(`https://api.github.com/gists/${gistId}`,{method:"PATCH",headers:this._headers(token),body:JSON.stringify({files:{"import.json":null}})});
     }catch(e){console.warn("import.json read failed",e);}
@@ -305,6 +311,16 @@ function mergeDays(rd){
   });
 }
 // 数値文字列を読む（「1,204.39」のようなカンマ入りにも対応）
+// 食事リンク（?m=1&n=&k=&p=&f=&c=&t=）を1日の記録に足す。同じリンクは二度足さない
+function linkKey(q){return ["n","k","p","f","c","t"].map(x=>q.get(x)||"").join("|");}
+function addMealFromParams(day,q){
+  const key=linkKey(q);day.linkKeys=day.linkKeys||[];
+  if(day.linkKeys.includes(key))return false;
+  const name=q.get("n");const base={calories:num(q.get("k")),protein:num(q.get("p")),fat:num(q.get("f")),carb:num(q.get("c"))};
+  day.meals=[...(day.meals||[]),{name,...withQty(base,1),timing:q.get("t")||autoTiming(),time:nowTime(),photo:null}];
+  day.linkKeys=[...day.linkKeys,key].slice(-40);
+  return true;
+}
 // 数値を読む：「1,204.39」「352 kcal」「60.4kg」のような単位・カンマ入りでも最初の数値を取り出す
 function num(v){const m=String(v??"").normalize("NFKC").replace(/[,，]/g,"").match(/-?\d+(?:\.\d+)?/);return m?+m[0]:0;}
 // データ変更時に自動同期（500msデバウンス）
@@ -529,11 +545,10 @@ function handleURLParams(){
   // 食事リンク: ?m=1&n=名前&k=kcal&p=P&f=F&c=C&t=タイミング
   if(p.get("m")==="1"){
     const name=p.get("n")||"";
-    const base={calories:num(p.get("k")),protein:num(p.get("p")),fat:num(p.get("f")),carb:num(p.get("c"))};
-    const timing=p.get("t")||autoTiming();
     if(name){
-      mutDay(dk,d=>({...d,meals:[...d.meals,{name,...withQty(base,1),timing,time:nowTime(),photo:null}]}));
-      S.toast={msg:`${name} を登録しました（${Math.round(base.calories)} kcal）`,k:dk};
+      let added=false;
+      mutDay(dk,d=>{const nd={...d,meals:[...d.meals]};added=addMealFromParams(nd,p);return nd;});
+      S.toast={msg:added?`${name} を登録しました（${Math.round(num(p.get("k")))} kcal）`:`${name} はもう登録済みです`,k:dk};
     }
     history.replaceState(null,"",location.pathname);
     S.tab=0;render();
@@ -920,6 +935,8 @@ ${(()=>{const li=LS.load("bn_lastimport");if(!li)return "";const t=new Date(li.a
   <div style="font-size:10px;color:#888;margin-bottom:4px">GitHubトークン（ghp_...）</div>
   <input class="inp" type="password" id="iSK" value="${esc(CS._parse().token)}" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" oninput="saveSyncKey(this.value)">
 </div>
+${CS._parse().token&&CS._parse().gistId?`<button onclick="copyForShortcut()" style="width:100%;margin-bottom:8px;padding:9px;border-radius:10px;border:1.5px solid #4D96FF;background:#fff;color:#4D96FF;font-size:12px;font-weight:700;cursor:pointer">📋 ショートカット用にコピー（ヘッダーの値）</button>
+<div style="font-size:10px;color:#888;margin-bottom:10px;word-break:break-all">書き込み先：https://api.github.com/gists/${esc(CS._parse().gistId)}</div>`:""}
 <div style="display:flex;gap:8px;margin-bottom:10px">
   <button onclick="startSync()" style="flex:2;padding:9px;border-radius:10px;border:none;background:#4D96FF;color:#fff;font-size:12px;cursor:pointer">🔄 今すぐ同期</button>
   <button onclick="if(confirm('同期をリセットしますか？'))clearSyncKey()" style="flex:1;padding:9px;border-radius:10px;border:1.5px solid #F0E8DC;background:#fff;color:#888;font-size:12px;cursor:pointer">クリア</button>
@@ -970,6 +987,12 @@ async function copySummary(){
   try{await navigator.clipboard.writeText(t);}
   catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
   S.copied=true;renderContent();setTimeout(()=>{S.copied=false;if(S.tab===2)renderContent();},4000);
+}
+async function copyForShortcut(){
+  // ショートカットの Authorization ヘッダーに貼る値（チャットには貼らない）
+  const t="token "+CS._parse().token;
+  try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
+  showToast("コピーしました。ショートカットのAuthorizationの値に貼ってください（チャットには貼らないでください）",null,null);
 }
 function clearSyncKey(){S.syncKey="";try{localStorage.removeItem("bn_synckey");}catch(e){}S.syncStatus="";renderContent();}
 
