@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=46;// 画面表記の版。更新時はここだけ変える
+const APP_VER=47;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -235,29 +235,41 @@ const CS={
     renderHeader();
   },
   async importFromGist(){
-    // ショートカットが書き込んだ import.json を読んで今日のデータに反映
+    // ショートカットが書き込んだ import.json を読んで今日のデータに反映し、読んだら消す。
+    // 中身は JSON（{"date","w","bf","kcal","at"}）か、いつもの取り込みURL（…?w=&bf=&kcal=）のどちらでもよい。
     const{token,gistId}=this._parse();if(!token||!gistId)return;
     try{
       const r=await fetch(`https://api.github.com/gists/${gistId}`,{headers:this._headers(token),cache:"no-store"});
       if(!r.ok)return;
       const g=await r.json();
-      const content=g.files?.["import.json"]?.content;
+      const content=String(g.files?.["import.json"]?.content||"").trim();
       if(!content)return;
-      // kcalが「1,204.39」のようにカンマ入りで書かれてもJSONとして読めるようにする
-      const imp=JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));
-      // 今日の日付かつ新しいタイムスタンプのみ取り込む
-      if(imp.date!==dk)return;
-      const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};
-      const curAt=cur.activeKcalAt||0;
-      if((imp.at||0)<=curAt)return;// 古いデータは無視
-      if(imp.w)cur.weight=imp.w;
-      if(imp.bf!=null)cur.bodyFat=imp.bf;
-      if(imp.kcal!=null&&num(imp.kcal)>0){cur.activeKcal=Math.round(num(imp.kcal));cur.activeKcalAt=imp.at||Date.now();}
-      cur.updatedAt=Date.now();
-      S.days[dk]=cur;
-      if(cur.weight)S.todayW=cur.weight;
-      LS.save("bn_days",S.days);
-      scheduleSync();// Gist本体にも反映
+      const wroteAt=Date.parse(g.updated_at)||Date.now();
+      let imp;
+      if(content.startsWith("{")){
+        // kcalが「1,204.39」のようにカンマ入りで書かれてもJSONとして読めるようにする
+        const j=JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));
+        imp={date:j.date,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt};
+      }else{
+        const qs=content.includes("?")?content.slice(content.indexOf("?")+1):content;
+        const q=new URLSearchParams(qs);
+        const d=new Date(wroteAt);
+        imp={date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt};
+      }
+      if(imp.date===dk){
+        const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};
+        const w=num(imp.w);let bf=num(imp.bf);if(bf>0&&bf<1)bf=Math.round(bf*1000)/10;const kcal=Math.round(num(imp.kcal));
+        if(w>0)cur.weight=String(w);
+        if(bf>0)cur.bodyFat=String(bf);
+        if(kcal>0&&imp.at>(cur.activeKcalAt||0)){cur.activeKcal=kcal;cur.activeKcalAt=imp.at;}
+        cur.updatedAt=Date.now();
+        S.days[dk]=cur;
+        try{localStorage.setItem("bn_lastimport",JSON.stringify({at:imp.at,raw:"import.json: "+content.slice(0,250),w,bf,kcal}));}catch(e){}
+        LS.save("bn_days",S.days);
+        scheduleSync();// Gist本体にも反映
+      }
+      // 読み終わった import.json は消す（同じ内容を二度取り込まない。次にショートカットが書けばまた作られる）
+      await fetch(`https://api.github.com/gists/${gistId}`,{method:"PATCH",headers:this._headers(token),body:JSON.stringify({files:{"import.json":null}})});
     }catch(e){console.warn("import.json read failed",e);}
   },
   async mergeFromServer(){
