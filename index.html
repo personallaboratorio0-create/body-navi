@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=51;// 画面表記の版。更新時はここだけ変える
+const APP_VER=52;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -256,21 +256,22 @@ const CS={
       const wroteAt=Date.parse(g.updated_at)||Date.now();
       const wd=new Date(wroteAt);
       const wroteDay=`${wd.getFullYear()}-${String(wd.getMonth()+1).padStart(2,"0")}-${String(wd.getDate()).padStart(2,"0")}`;
-      const body=[],meals=[];
+      const body=[],meals=[],shown=[];let hidden=0;
       if(content.startsWith("{")){
         // kcalが「1,204.39」のようにカンマ入りで書かれてもJSONとして読めるようにする
         const j=JSON.parse(content.replace(/("kcal"\s*:\s*)([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?=\s*[,}])/,'$1"$2"'));
-        body.push({date:j.date||wroteDay,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt});
+        body.push({date:j.date||wroteDay,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt});shown.push(`w=${j.w??""} bf=${j.bf??""} kcal=${j.kcal??""}`);
       }else{
         // 空白区切りで複数のURLを書ける：ウォッチのURL（?w=…）と、Sableの食事リンク（?m=1…、URLエンコード済みでも可）
         // ショートカットの変数の後ろに入る空白（「?w=53.9 &kcal=…」）は詰めてから分割する
         content.replace(/\s+(?=&)/g,"").split(/\s+/).forEach(tok=>{
           let t=tok,dec=false;if(!/[?&](w|bf|kcal|m)=/.test(t)){try{t=decodeURIComponent(t);dec=true;}catch(e){}}
-          const qi=t.indexOf("?");if(qi<0)return;
+          const qi=t.indexOf("?");if(qi<0){hidden++;return;}
           const q=new URLSearchParams(t.slice(qi+1));
-          if(q.get("m")==="1"&&q.get("n"))meals.push(q);
+          if(q.get("m")==="1"&&q.get("n")){meals.push(q);shown.push("食事リンク："+q.get("n"));}
           // ウォッチ値はショートカットが直接書いたURLだけ採用（クリップボード由来の古いURLは無視）
-          else if(!dec&&(q.has("w")||q.has("kcal")||q.has("bf")))body.push({date:wroteDay,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt});
+          else if(!dec&&(q.has("w")||q.has("kcal")||q.has("bf"))){body.push({date:wroteDay,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt});shown.push(t.slice(qi));}
+          else hidden++;
         });
       }
       const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};let changed=false;
@@ -279,7 +280,7 @@ const CS={
         if(w>0)cur.weight=String(w);
         if(bf>0)cur.bodyFat=String(bf);
         if(kcal>0&&imp.at>(cur.activeKcalAt||0)){cur.activeKcal=kcal;cur.activeKcalAt=imp.at;}
-        try{localStorage.setItem("bn_lastimport",JSON.stringify({at:imp.at,raw:"import.json: "+content.slice(0,250),w,bf,kcal}));}catch(e){}
+        try{localStorage.setItem("bn_lastimport",JSON.stringify({at:imp.at,raw:maskSecrets("import.json: "+shown.join(" ")+(hidden?"（ほかのクリップボード内容は表示しません）":"")).slice(0,300),w,bf,kcal}));}catch(e){}
         changed=true;
       });
       // 食事リンクは今日に追加（同じリンクは二度入れない）
@@ -541,6 +542,7 @@ function init(){
   S.chat=LS.load("bn_chat")||[];
   // AI相談は廃止（相談はSableが担当）。端末に残っている古いAPIキーも消す
   try{localStorage.removeItem("bn_apikey");}catch(e){}
+  try{const li=localStorage.getItem("bn_lastimport");if(li&&maskSecrets(li)!==li)localStorage.setItem("bn_lastimport",maskSecrets(li));}catch(e){}// 前の版で保存されたトークンを伏せる
   const sk=LS.load("bn_synckey");if(sk)S.syncKey=sk;
   const ls=LS.load("bn_lastsync");if(ls)S.lastSync=ls;
   S.timing=autoTiming();
@@ -570,7 +572,7 @@ function handleURLParams(){
     const w=num(p.get("w"));let bf=num(p.get("bf"));if(bf>0&&bf<1)bf=Math.round(bf*1000)/10;// 0.302 → 30.2%
     const kcal=Math.round(num(p.get("kcal")));
     // 取り込みの中身を記録（設定タブで確認できる。原因調査用）
-    try{localStorage.setItem("bn_lastimport",JSON.stringify({at:Date.now(),raw:location.search.slice(0,300),w,bf,kcal}));}catch(e){}
+    try{localStorage.setItem("bn_lastimport",JSON.stringify({at:Date.now(),raw:maskSecrets(location.search).slice(0,300),w,bf,kcal}));}catch(e){}
     mutDay(dk,d=>({...d,...(w>0?{weight:String(w)}:{}),...(bf>0?{bodyFat:String(bf)}:{}),...(kcal>0?{activeKcal:kcal,activeKcalAt:Date.now()}:{})}));
     history.replaceState(null,"",location.pathname);
     S.tab=0;render();
@@ -925,7 +927,7 @@ ${S.copied?`<div style="margin-top:8px;font-size:12px;color:#6BCB77;text-align:c
 ${(()=>{const li=LS.load("bn_lastimport");if(!li)return "";const t=new Date(li.at).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
   return `<div class="card cy"><div class="lbl">⌚ 最後のショートカット取り込み（${t}）</div>
   <div style="font-size:13px;color:#2D2D2D">体重 ${li.w||"なし"}／体脂肪 ${li.bf||"なし"}／消費 ${li.kcal||"なし（0）"}kcal</div>
-  <div style="font-size:10px;color:#aaa;margin-top:4px;word-break:break-all">受け取った内容：${esc(decodeURIComponent(li.raw||""))}</div></div>`;})()}
+  <div style="font-size:10px;color:#aaa;margin-top:4px;word-break:break-all">受け取った内容：${esc(maskSecrets((()=>{try{return decodeURIComponent(li.raw||"");}catch(e){return li.raw||"";}})()))}</div></div>`;})()}
 <div class="card co"><div class="lbl">1日の目標</div>
   <div class="tc">
     ${[["カロリー(kcal)","kcal"],["タンパク質 P(g)","p"],["脂質 F(g)","f"],["炭水化物 C(g)","c"]].map(([lb,k])=>`
@@ -1005,6 +1007,8 @@ async function copyForShortcut(){
   try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
   showToast("コピーしました。ショートカットのAuthorizationの値に貼ってください（チャットには貼らないでください）",null,null);
 }
+// トークンやキーらしき文字列を伏せる（画面表示・保存用）
+function maskSecrets(x){return String(x).replace(/(ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|sk-ant-|sk-)[A-Za-z0-9_\-]{6,}/g,"$1••••（伏せました）");}
 async function copyGistUrl(){
   // ショートカットの「URLの内容を取得」に入れる書き込み先（トークンは含まない）
   const t="https://api.github.com/gists/"+CS._parse().gistId;
