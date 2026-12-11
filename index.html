@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=54;// 画面表記の版。更新時はここだけ変える
+const APP_VER=55;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -977,6 +977,8 @@ function tokenShape(t){
 async function pasteToken(){
   let t="";try{t=await navigator.clipboard.readText();}catch(e){alert("貼り付けできませんでした。トークン欄を長押しして貼り付けてください");return;}
   t=cleanToken(t);if(!t){alert("クリップボードが空です");return;}
+  // トークンをクリップボードに残さない（残ったままショートカットを押すとGistに書かれ、GitHubに無効にされる）
+  try{await navigator.clipboard.writeText("BODY Navi");}catch(e){}
   const cur=CS._parse();saveSyncKey(cur.gistId?t+":"+cur.gistId:t);
   renderContent();await startSync();
 }
@@ -1030,7 +1032,7 @@ async function copyForShortcut(){
   // ショートカットの Authorization ヘッダーに貼る値（チャットには貼らない）
   const t="token "+CS._parse().token;
   try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();}
-  showToast("コピーしました。ショートカットのAuthorizationの値に貼ってください（チャットには貼らないでください）",null,null);
+  showToast("コピーしました。ショートカットに貼ったら、別の文字をコピーしてからショートカットを押してください（トークンが残ったまま押すとGitHubに無効にされます）",null,null);
 }
 // トークンやキーらしき文字列を伏せる（画面表示・保存用）
 function maskSecrets(x){return String(x).replace(/(ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|sk-ant-|sk-)[A-Za-z0-9_\-]{6,}/g,"$1••••（伏せました）");}
