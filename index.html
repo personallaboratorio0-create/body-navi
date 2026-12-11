@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=48;// 画面表記の版。更新時はここだけ変える
+const APP_VER=49;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -254,17 +254,19 @@ const CS={
         body.push({date:j.date,w:j.w,bf:j.bf,kcal:j.kcal,at:+j.at||wroteAt});
       }else{
         // 空白区切りで複数のURLを書ける：ウォッチのURL（?w=…）と、Sableの食事リンク（?m=1…、URLエンコード済みでも可）
-        content.split(/\s+/).forEach(tok=>{
-          let t=tok;if(!/[?&](w|bf|kcal|m)=/.test(t)){try{t=decodeURIComponent(t);}catch(e){}}
+        // ショートカットの変数の後ろに入る空白（「?w=53.9 &kcal=…」）は詰めてから分割する
+        content.replace(/\s+(?=&)/g,"").split(/\s+/).forEach(tok=>{
+          let t=tok,dec=false;if(!/[?&](w|bf|kcal|m)=/.test(t)){try{t=decodeURIComponent(t);dec=true;}catch(e){}}
           const qi=t.indexOf("?");if(qi<0)return;
           const q=new URLSearchParams(t.slice(qi+1));
           if(q.get("m")==="1"&&q.get("n"))meals.push(q);
-          else if(q.has("w")||q.has("kcal")||q.has("bf"))body.push({date:wroteDay,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt});
+          // ウォッチ値はショートカットが直接書いたURLだけ採用（クリップボード由来の古いURLは無視）
+          else if(!dec&&(q.has("w")||q.has("kcal")||q.has("bf")))body.push({date:wroteDay,w:q.get("w"),bf:q.get("bf"),kcal:q.get("kcal"),at:wroteAt});
         });
       }
       const cur=S.days[dk]||{weight:"",meals:[],exercises:[],sleep:null};let changed=false;
       body.filter(x=>x.date===dk).forEach(imp=>{
-        const w=num(imp.w);let bf=num(imp.bf);if(bf>0&&bf<1)bf=Math.round(bf*1000)/10;const kcal=Math.round(num(imp.kcal));
+        const w=num(imp.w);let bf=num(imp.bf);if(bf>0&&bf<1)bf=bf*100;bf=Math.round(bf*10)/10;const kcal=Math.round(num(imp.kcal));
         if(w>0)cur.weight=String(w);
         if(bf>0)cur.bodyFat=String(bf);
         if(kcal>0&&imp.at>(cur.activeKcalAt||0)){cur.activeKcal=kcal;cur.activeKcalAt=imp.at;}
@@ -691,7 +693,7 @@ function burnCard(td,isToday){
   ${isToday?`<div style="font-size:10px;color:#aaa;margin-top:4px">最新にするには：ショートカットを押してURLをコピー → SafariのNaviタブのアドレスバーに貼り付けて開く</div>`:""}`
   :`${isToday&&bmr?(()=>{const n=new Date();const frac=(n.getHours()*60+n.getMinutes())/1440;const so=Math.round(bmr*frac);
       return `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><div style="font-size:26px;font-weight:900;color:#FF5722">約 ${so} kcal</div><div style="font-size:11px;color:#888">基礎代謝だけで今の時刻までに燃えた分（1日 約${bmr}kcal）</div></div>`;})():""}
-    <div style="font-size:12px;color:#888;line-height:1.7;margin-top:4px">${isToday?"Apple Watchの活動分はまだ入っていません。ショートカットを押してURLをコピー → SafariのNaviタブのアドレスバーに貼り付けて開くと入ります。":"この日の記録はありません"}</div>`}
+    <div style="font-size:12px;color:#888;line-height:1.7;margin-top:4px">${isToday?"Apple Watchの活動分はまだ入っていません。ショートカットを押してこのタブに戻ると自動で入ります。":"この日の記録はありません"}</div>`}
 </div>`;
 }
 function setTarget(k,v){S.profile.targets={...(S.profile.targets||{}),[k]:v};LS.save("bn_profile",S.profile);scheduleSync();}
