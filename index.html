@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=53;// 画面表記の版。更新時はここだけ変える
+const APP_VER=54;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -148,9 +148,9 @@ const CS={
   async pull(){
     const{token,gistId}=this._parse();if(!token||!gistId)return null;
     try{
-      S.syncStatus="⏳";renderHeader();
+      S.syncStatus="⏳";S.syncErr="";renderHeader();
       const r=await fetch(`https://api.github.com/gists/${gistId}`,{headers:this._headers(token),cache:"no-store"});
-      if(!r.ok)throw new Error("gist fetch failed "+r.status);
+      if(!r.ok){S.syncErr=httpReason(r.status);throw new Error("gist fetch failed "+r.status);}
       try{const ex=r.headers.get("github-authentication-token-expiration");if(ex){const d=ex.slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&S.profile.tokenExp!==d){S.profile.tokenExp=d;LS.save("bn_profile",S.profile);}}}catch(e){}
       const g=await r.json();
       const content=g.files?.["bodynavi.json"]?.content;
@@ -159,17 +159,17 @@ const CS={
       S.syncStatus="✅";S.lastSync=new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
       try{localStorage.setItem("bn_lastsync",S.lastSync);}catch(e){}
       return j;
-    }catch(e){S.syncStatus="❌";console.warn("sync pull failed",e);renderHeader();return null;}
+    }catch(e){if(!/gist fetch failed/.test(e.message))S.syncErr="通信エラー（"+e.message+"）";S.syncStatus="❌";console.warn("sync pull failed",e);renderHeader();return null;}
   },
   async findExistingGist(token){
     // トークンのアカウントの既存Gistから「BODY Navi sync data」を探す
     try{
       const r=await fetch("https://api.github.com/gists?per_page=100",{headers:this._headers(token),cache:"no-store"});
-      if(!r.ok)return false;// 読めない（トークン不正など）→ 新規作成もしない
+      if(!r.ok){S.syncErr=httpReason(r.status);return false;}// 読めない（トークン不正など）→ 新規作成もしない
       const list=await r.json();
       const found=list.find(g=>g.description==="BODY Navi sync data"&&g.files?.["bodynavi.json"]);
       return found?found.id:null;
-    }catch(e){console.warn("gist search failed",e);return false;}
+    }catch(e){S.syncErr="通信エラー（"+e.message+"）";console.warn("gist search failed",e);return false;}
   },
   push(updatedAt){
     // 同時に複数のpushが走らないよう直列化
@@ -231,8 +231,8 @@ const CS={
         }
       }
       if(r&&r.ok){S.syncStatus="✅";S.lastSync=new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});try{localStorage.setItem("bn_lastsync",S.lastSync);}catch(e){}}
-      else{S.syncStatus="❌";}
-    }catch(e){S.syncStatus="❌";console.warn("sync push failed",e);}
+      else{S.syncStatus="❌";S.syncErr=httpReason(r&&r.status);}
+    }catch(e){S.syncStatus="❌";S.syncErr="通信エラー（"+e.message+"）";console.warn("sync push failed",e);}
     renderHeader();
   },
   async importFromGist(){
@@ -948,6 +948,7 @@ ${(()=>{const li=LS.load("bn_lastimport");if(!li)return "";const t=new Date(li.a
 <div style="margin-bottom:10px">
   <div style="font-size:10px;color:#888;margin-bottom:4px">GitHubトークン（ghp_...）</div>
   <input class="inp" type="password" id="iSK" value="${esc(CS._parse().token)}" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" oninput="saveSyncKey(this.value)">
+  <button onclick="pasteToken()" style="width:100%;margin:6px 0 8px;padding:9px;border-radius:10px;border:1.5px solid #4D96FF;background:#fff;color:#4D96FF;font-size:12px;font-weight:700;cursor:pointer">📋 コピーしたトークンを貼り付けて同期（上書き）</button>
 </div>
 ${CS._parse().token&&CS._parse().gistId?`<button onclick="copyForShortcut()" style="width:100%;margin-bottom:8px;padding:9px;border-radius:10px;border:1.5px solid #4D96FF;background:#fff;color:#4D96FF;font-size:12px;font-weight:700;cursor:pointer">📋 ショートカット用にコピー（ヘッダーの値）</button>
 <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px"><div style="flex:1;font-size:10px;color:#888;word-break:break-all">書き込み先：https://api.github.com/gists/${esc(CS._parse().gistId)}</div><button onclick="copyGistUrl()" style="flex-shrink:0;padding:5px 8px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#666;font-size:11px;cursor:pointer">📋 コピー</button></div>`:""}
@@ -956,14 +957,34 @@ ${CS._parse().token&&CS._parse().gistId?`<button onclick="copyForShortcut()" sty
   <button onclick="if(confirm('同期をリセットしますか？'))clearSyncKey()" style="flex:1;padding:9px;border-radius:10px;border:1.5px solid #F0E8DC;background:#fff;color:#888;font-size:12px;cursor:pointer">クリア</button>
 </div>
 ${CS._parse().token?`<div style="padding:8px 12px;border-radius:10px;background:rgba(77,150,255,0.1);font-size:12px;color:#4D96FF">
-  ${S.syncStatus==="✅"?`✅ 同期済み`+(S.lastSync?` (${S.lastSync})`:""):S.syncStatus==="⏳"?"⏳ 同期中...":S.syncStatus==="❌"?"❌ 同期失敗（トークンを確認してください）":"☁️ トークン設定済み"}
+  ${S.syncStatus==="✅"?`✅ 同期済み`+(S.lastSync?` (${S.lastSync})`:""):S.syncStatus==="⏳"?"⏳ 同期中...":S.syncStatus==="❌"?"❌ 同期失敗："+esc(S.syncErr||"原因不明")+"<br><span style='font-size:11px;color:#888'>入っているトークン："+esc(tokenShape(CS._parse().token))+"</span>":"☁️ トークン設定済み"}
 </div>`:`<div style="padding:8px 12px;border-radius:10px;background:#f9f9f9;font-size:12px;color:#aaa">GitHubトークンを入力してください</div>`}
 </div>`;
+}
+function httpReason(st){
+  if(st===401)return "トークンが無効です（古いトークン・貼り付けミス）［401］";
+  if(st===403)return "権限が足りないか、回数制限です［403］";
+  if(st===404)return "Gistが見つかりません（トークンにgist権限がないかも）［404］";
+  return st?"GitHubの応答エラー［"+st+"］":"通信できませんでした";
+}
+// トークンの形だけ表示（中身は出さない）
+function tokenShape(t){
+  if(!t)return "なし";
+  const pre=(t.match(/^(ghp_|github_pat_)/)||[""])[0];
+  const okLen=pre==="ghp_"?t.length===40:pre?t.length>=80:false;
+  return (pre?pre+"で始まる ":"先頭が ghp_ ではない ")+t.length+"文字"+(okLen?"（形はOK）":"（形がおかしい：貼り付け直してください）");
+}
+async function pasteToken(){
+  let t="";try{t=await navigator.clipboard.readText();}catch(e){alert("貼り付けできませんでした。トークン欄を長押しして貼り付けてください");return;}
+  t=cleanToken(t);if(!t){alert("クリップボードが空です");return;}
+  const cur=CS._parse();saveSyncKey(cur.gistId?t+":"+cur.gistId:t);
+  renderContent();await startSync();
 }
 // 貼り付けたトークンの前後の空白・改行、「token 」「Bearer 」の前置きを取り除く
 function cleanToken(t){return String(t||"").replace(/^\s*(token|bearer)\s+/i,"").replace(/\s+/g,"");}
 function saveSyncKey(v){
-  v=cleanToken(v);
+  v=String(v||"").includes(":")?v.split(":").map((x,i)=>i?x.trim():cleanToken(x)).join(":"):cleanToken(v);
+  if(v.includes(":")){S.syncKey=v;try{localStorage.setItem("bn_synckey",v);}catch(e){}renderHeader();return;}
   // トークンだけ入力されたとき（:を含まない）→既存gistIdと結合
   const cur=CS._parse();
   const newKey=cur.gistId?v+":"+cur.gistId:v;
