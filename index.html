@@ -981,7 +981,7 @@ async function pasteToken(){
   renderContent();await startSync();
 }
 // 貼り付けたトークンの前後の空白・改行、「token 」「Bearer 」の前置きを取り除く
-function cleanToken(t){return String(t||"").replace(/^\s*(token|bearer)\s+/i,"").replace(/\s+/g,"");}
+function cleanToken(t){return String(t||"").replace(/^\s*(token|bearer)\s+/i,"").replace(/[^A-Za-z0-9_]/g,"");}// 目に見えない文字（ゼロ幅スペース等）も除く
 function saveSyncKey(v){
   v=String(v||"").includes(":")?v.split(":").map((x,i)=>i?x.trim():cleanToken(x)).join(":"):cleanToken(v);
   if(v.includes(":")){S.syncKey=v;try{localStorage.setItem("bn_synckey",v);}catch(e){}renderHeader();return;}
