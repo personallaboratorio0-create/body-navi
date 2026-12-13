@@ -102,7 +102,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
 <div class="content" id="content"></div>
 
 <script>
-const APP_VER=56;// 画面表記の版。更新時はここだけ変える
+const APP_VER=57;// 画面表記の版。更新時はここだけ変える
 const S={
   tab:0,days:{},timing:"朝",syncKey:"",syncStatus:"",lastSync:null,
   profile:{height:"",weight:"",age:"",goal:""},
@@ -286,9 +286,18 @@ const CS={
         try{localStorage.setItem("bn_lastimport",JSON.stringify({at:imp.at,raw:maskSecrets("import.json: "+shown.join(" ")+(hidden?"（ほかのクリップボード内容は表示しません）":"")).slice(0,300),w,bf,kcal}));}catch(e){}
         changed=true;
       });
-      // 食事リンクは今日に追加（同じリンクは二度入れない）
-      if(wroteDay===dk)meals.forEach(q=>{if(addMealFromParams(cur,q))changed=true;});
-      if(changed){cur.updatedAt=Date.now();S.days[dk]=cur;LS.save("bn_days",S.days);scheduleSync();}
+      // 食事リンクは今日に追加（同じリンクは二度入れない）。d=日付つきのリンクはその日に追加
+      const other={};
+      meals.forEach(q=>{
+        const ld=linkDate(q);
+        if(!ld||ld===dk){if((ld||wroteDay===dk)&&addMealFromParams(cur,q))changed=true;return;}
+        const od=other[ld]||(other[ld]={...getDay(ld),meals:[...(getDay(ld).meals||[])]});
+        if(addMealFromParams(od,q))od._chg=true;
+      });
+      let otherChanged=false;
+      Object.entries(other).forEach(([k,od])=>{if(!od._chg)return;delete od._chg;od.updatedAt=Date.now();S.days[k]=od;otherChanged=true;});
+      if(changed){cur.updatedAt=Date.now();S.days[dk]=cur;}
+      if(changed||otherChanged){LS.save("bn_days",S.days);scheduleSync();}
       // 読み終わった import.json は消す（同じ内容を二度取り込まない。次にショートカットが書けばまた作られる）
       await fetch(`https://api.github.com/gists/${gistId}`,{method:"PATCH",headers:this._headers(token),body:JSON.stringify({files:{"import.json":null}})});
     }catch(e){console.warn("import.json read failed",e);}
@@ -327,6 +336,15 @@ function mergeDays(rd){
 }
 // 数値文字列を読む（「1,204.39」のようなカンマ入りにも対応）
 // 食事リンク（?m=1&n=&k=&p=&f=&c=&t=）を1日の記録に足す。同じリンクは二度足さない
+// 食事リンクの d=YYYY-MM-DD（後から登録する日）。無い・不正・未来の日付は null（＝今まで通り今日）
+function linkDate(q){
+  const raw=String(q.get("d")||"").normalize("NFKC").trim();if(!raw)return null;
+  const m=raw.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/);if(!m)return null;
+  const y=+m[1],mo=+m[2],da=+m[3];const dt=new Date(y,mo-1,da);
+  if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==da)return null;// 2月30日などは不正
+  const k=`${y}-${String(mo).padStart(2,"0")}-${String(da).padStart(2,"0")}`;
+  return k<=todayKey()?k:null;
+}
 function linkKey(q){return ["n","k","p","f","c","t"].map(x=>q.get(x)||"").join("|");}
 function addMealFromParams(day,q){
   const key=linkKey(q);day.linkKeys=day.linkKeys||[];
@@ -563,9 +581,11 @@ function handleURLParams(){
   if(p.get("m")==="1"){
     const name=p.get("n")||"";
     if(name){
-      let added=false;
-      mutDay(dk,d=>{const nd={...d,meals:[...d.meals]};added=addMealFromParams(nd,p);return nd;});
-      S.toast={msg:added?`${name} を登録しました（${Math.round(num(p.get("k")))} kcal）`:`${name} はもう登録済みです`,k:dk};
+      let added=false;const tk=linkDate(p)||dk;// d=日付があればその日に登録（無い・不正・未来なら今日）
+      mutDay(tk,d=>{const nd={...d,meals:[...d.meals]};added=addMealFromParams(nd,p);return nd;});
+      const dl=tk===dk?"":`${+tk.slice(5,7)}/${+tk.slice(8)}に`;
+      S.toast={msg:added?`${name} を${dl}登録しました（${Math.round(num(p.get("k")))} kcal）`:`${name} は${dl?dl.slice(0,-1)+"に":""}もう登録済みです`,k:tk};
+      if(tk!==dk)S.selectedDate=tk;
     }
     history.replaceState(null,"",location.pathname);
     S.tab=0;render();
@@ -675,6 +695,13 @@ ${burnCard(td,isToday)}
     </div>
     <button class="btn" style="background:#FF6B6B" onclick="addManual()">追加</button>
   </div>`:""}
+  <button class="lnk" onclick="S.bulkOpen=!S.bulkOpen;renderContent()">${S.bulkOpen?"▲ まとめて貼り付けを閉じる":"📋 まとめて貼り付け（1行1品）"}</button>
+  ${S.bulkOpen?`<div style="margin-top:6px">
+    <div style="font-size:10px;color:#888;line-height:1.6;margin-bottom:4px">「名前 775kcal P33 F18 C65」の行はその数値のまま登録。食品名だけの行（ご飯、納豆 2個 など）は食品データ・過去の記録から探します。登録先：${(S.selectedDate||dk)===dk?"今日":esc(S.selectedDate)}</div>
+    <textarea class="inp" id="iBulk" rows="4" oninput="S.bulkText=this.value" placeholder="例：&#10;ローソン いくらおにぎり 200kcal P5 F2 C40&#10;ご飯&#10;納豆 2個">${esc(S.bulkText||"")}</textarea>
+    <button class="btn fw" style="background:#FF6B6B;margin-top:6px" onclick="addBulk()">まとめて登録</button>
+    ${S.bulkBad&&S.bulkBad.length?`<div style="margin-top:6px;padding:8px;border-radius:8px;background:#FFF5F5;border:1px solid #FF6B6B;font-size:12px;color:#FF6B6B;line-height:1.6">⚠️ 次の行は読めませんでした（登録していません。上の欄に残してあります）<br>${S.bulkBad.map(x=>"・"+esc(x)).join("<br>")}</div>`:""}
+  </div>`:""}
 </div>
 <div class="card co">
   <div class="lbl">${isToday?"今日":k}の食事　${t.calories} kcal</div>
@@ -734,9 +761,69 @@ function addItem(name,base,qty,unit){
 }
 function addChip(i){const c=(S._chips||[])[i];if(c)addItem(c.name,c.base,1,c.unit);}
 function addRes(i,q){const r=(S._res||[])[i];if(r)addItem(r.name,r.base,q,r.unit);}
+// ── まとめて貼り付け ──
+// 「名前 775kcal P33 F18 C65」形式（計算済み）を1品として読む。1行に複数並んでいても（改行が空白になっても）分ける
+const KCAL_RE=/([^\n]*?)[\s:：、,]*([\d,]+(?:\.\d+)?)\s*kcal[\s,、/／]*P\s*[:：]?\s*(\d+(?:\.\d+)?)\s*g?[\s,、/／]*F\s*[:：]?\s*(\d+(?:\.\d+)?)\s*g?[\s,、/／]*C\s*[:：]?\s*(\d+(?:\.\d+)?)\s*g?/gi;
+// 全角の数字・英字・記号だけ半角に（名前の全角カッコなどはそのまま残す）
+function halfAlnum(x){return String(x||"").replace(/[\uFF0C\uFF0E\uFF10-\uFF1A\uFF21-\uFF3A\uFF41-\uFF5A]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g," ");}
+function parseKcalLine(line){
+  const t=halfAlnum(line).trim();const out=[];let last=0,m;
+  KCAL_RE.lastIndex=0;
+  while((m=KCAL_RE.exec(t))){
+    const name=m[1].replace(/^[\s・\-*•、,]+|[\s:：、,]+$/g,"").trim();
+    if(!name)return null;
+    out.push({name,base:{calories:num(m[2]),protein:+m[3],fat:+m[4],carb:+m[5]},qty:1,unit:""});
+    last=KCAL_RE.lastIndex;
+  }
+  if(!out.length||t.slice(last).trim())return null;// 読み残しがある行は丸ごと「読めない」扱い
+  return out;
+}
+// 食品名だけの行：「納豆 2個」「ご飯×2」「バナナ 半分」→ 食品データ・過去の記録から（名前が一致するものだけ）
+function parseFoodName(tok){
+  let t=String(tok).normalize("NFKC").trim().replace(/^[・\-*•]+/,"").trim();if(!t)return null;
+  let qty=1;const qm=t.match(/\s*(?:[×xX*]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:個|杯|枚|本|パック|切れ|缶|袋|皿|人前|つ))$/);
+  if(qm){qty=+(qm[1]||qm[2])||1;t=t.slice(0,qm.index).trim();}
+  else if(/\s*半分$/.test(t)){qty=0.5;t=t.replace(/\s*半分$/,"").trim();}
+  const k=norm(t);if(!k)return null;
+  for(const dkey of Object.keys(S.days).sort().reverse()){const hm=(S.days[dkey].meals||[]).find(m=>norm(stripQty(m.name))===k&&(+m.calories||0)>0);if(hm)return{name:stripQty(hm.name),base:baseOf(hm),qty,unit:hm.unit||""};}
+  const f=findDB(t);if(f)return{name:f.n,base:{calories:f.k,protein:f.p,fat:f.f,carb:f.c},qty,unit:f.u};
+  return null;
+}
+function parseBulk(text){
+  const items=[],bad=[];
+  String(text||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach(line=>{
+    if(/kcal/i.test(halfAlnum(line))){const r=parseKcalLine(line);if(r)items.push(...r);else bad.push(line);return;}
+    // 食品名リスト（「、」区切りも可）。1つでも分からなければその行は登録しない
+    const toks=line.split(/[、,，]/).map(x=>x.trim()).filter(Boolean);const got=toks.map(parseFoodName);
+    if(got.length&&got.every(Boolean))items.push(...got);else bad.push(line);
+  });
+  return{items,bad};
+}
+function addBulk(){
+  const ta=document.getElementById("iBulk");const text=ta?ta.value:"";
+  if(!text.trim()){alert("貼り付け欄に入れてください");return;}
+  const{items,bad}=parseBulk(text);
+  S.bulkBad=bad;S.bulkText=bad.join("\n");
+  if(!items.length){renderContent();return;}
+  const k=S.selectedDate||dk;const prev=[...getDay(k).meals];
+  const meals=items.map(it=>({name:it.name,...withQty(it.base,it.qty),unit:it.unit||"",timing:S.timing,time:nowTime(),photo:null}));
+  mutDay(k,d=>({...d,meals:[...d.meals,...meals]}));
+  const sum=meals.reduce((a,m)=>a+m.calories,0);
+  if(!bad.length)S.bulkOpen=false;
+  showToast(`${meals.length}品を${k===dk?"":(+k.slice(5,7))+"/"+(+k.slice(8))+"に"}登録しました（${sum} kcal）${bad.length?"・読めない行 "+bad.length+"件":""}`,k,prev);
+}
 function addManual(){
   const g=id=>document.getElementById(id);const name=(g("mN")?.value||"").trim();
   if(!name){alert("名前を入れてください");return;}
+  // kcal欄が空で、名前に「…kcal P… F… C…」が入っている（計算済みの行を貼った）ときは、その数値で登録する
+  if(!String(g("mK").value).trim()&&/kcal/i.test(halfAlnum(name))){
+    const r=parseKcalLine(name);
+    if(!r){alert("「名前 775kcal P33 F18 C65」の形で読めませんでした。kcal欄に数値を入れるか、「まとめて貼り付け」を使ってください");return;}
+    const k=S.selectedDate||dk;const prev=[...getDay(k).meals];
+    const meals=r.map(it=>({name:it.name,...withQty(it.base,1),unit:"",timing:S.timing,time:nowTime(),photo:null}));
+    mutDay(k,d=>({...d,meals:[...d.meals,...meals]}));
+    S.manualOpen=false;showToast(`${meals.length}品を登録しました（${meals.reduce((a,m)=>a+m.calories,0)} kcal）`,k,prev);return;
+  }
   addItem(name,{calories:num(g("mK").value),protein:num(g("mP").value),fat:num(g("mF").value),carb:num(g("mC").value)},1,"");
   S.manualOpen=false;renderContent();
 }
